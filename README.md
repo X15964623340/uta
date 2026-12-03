@@ -17,7 +17,7 @@
 
 ## 界面
 
-左边是曲目单，右边是舞台。配色照着 claude.ai：米白纸面 `#FAF9F5`、近黑墨 `#141413`、珊瑚强调 `#D97757`。标题和歌词用 Noto Serif CJK JP，界面用 Noto Sans CJK JP，时间码用 iA Writer Mono S。窗口四角跟随 Hyprland 的 `decoration:rounding`（Omarchy 默认是 0，所以是直角）；界面语言跟随 Omarchy 的 Language 设置，中英双语，改语言不用重启。
+左边是曲目单，右边是舞台。排版跟着窗口的比例走：歌词字号由窗口高度和最长一句的宽度共同决定（24–76px），窄窗不挤成换行，大屏也不会显得小；曲目栏同样会收窄或放宽。配色照着 claude.ai：米白纸面 `#FAF9F5`、近黑墨 `#141413`、珊瑚强调 `#D97757`。标题和歌词用 Noto Serif CJK JP，界面用 Noto Sans CJK JP，时间码用 iA Writer Mono S。窗口四角跟随 Hyprland 的 `decoration:rounding`（Omarchy 默认是 0，所以是直角）；界面语言跟随 Omarchy 的 Language 设置，中英双语，改语言不用重启。
 
 ## 快捷键
 

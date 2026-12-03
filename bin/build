@@ -6,6 +6,9 @@ mkdir -p "$ROOT/build"
 cd "$ROOT/build"
 
 qmake6 "$ROOT/uta.pro"
+# rcc does not track the files a .qrc points at, so a QML edit would otherwise
+# slip past the build and leave the binary showing the old page.
+rm -f qrc_resources.cpp qrc_resources.o
 make -j"$(nproc)"
 
 echo "Built $ROOT/build/uta"

@@ -13,8 +13,36 @@ ApplicationWindow {
     title: "Uta"
     color: theme.canvas
 
-    property string sheet: ""      // "", "help", "edit"
+    property string sheet: ""      // "", "help", "edit", "link"
     property int editing: 0
+
+    // The page scales with the window, but never past the point where the
+    // longest line would wrap.
+    readonly property real ui: Math.max(0.72, Math.min(1.35, Math.min(width / 1060, height / 720)))
+    readonly property int railWidth: Math.round(272 * Math.max(0.76, Math.min(1.12, ui)))
+    readonly property real stageWidth: width - railWidth - 1
+    // Header and footer keep a comfortable measure; the lyric pair takes only
+    // the width its longest line needs, so it stays centred on the page.
+    readonly property int wide: Math.min(Math.round(stageWidth - 96 * ui), Math.round(860 * Math.min(1.4, Math.max(1, ui))))
+    readonly property real railScale: Math.max(0.92, Math.min(1.2, ui))
+    readonly property int widest: {
+        var widest = 1
+        for (var i = 0; i < backend.lines.length; ++i) {
+            var runs = backend.lines[i].runs || []
+            var units = 0
+            for (var j = 0; j < runs.length; ++j)
+                units += Math.max(runs[j].text.length, runs[j].reading.length * 0.45)
+            widest = Math.max(widest, units)
+        }
+        return Math.ceil(widest)
+    }
+    readonly property int lyricSize: {
+        var byHeight = Math.round(height * 0.056)
+        var byWidth = Math.round((wide - 88) / Math.max(1, widest) * 0.94)
+        var ceiling = height >= 1300 ? 76 : 64
+        return Math.max(24, Math.min(ceiling, Math.min(byHeight, byWidth)))
+    }
+    readonly property int measure: Math.min(wide, widest * lyricSize + Math.round(lyricSize * 0.55) + 24)
 
     property var helpRows: [
         { key: "Space", text: qsTr("Play or pause. With no audio, the next line.") },
@@ -76,7 +104,7 @@ ApplicationWindow {
         // Songs
         Rectangle {
             id: rail
-            width: 272
+            width: win.railWidth
             height: parent.height
             color: theme.rail
 
@@ -88,7 +116,7 @@ ApplicationWindow {
                 Text {
                     text: "歌"
                     font.family: theme.serif
-                    font.pixelSize: 27
+                    font.pixelSize: Math.round(27 * win.railScale)
                     color: theme.ink
                 }
                 Text {
@@ -121,12 +149,13 @@ ApplicationWindow {
                 anchors.topMargin: 120
                 anchors.bottom: railFooter.top
                 clip: true
+
                 model: backend.tracks
                 spacing: 2
 
                 delegate: Item {
                     width: ListView.view.width
-                    height: 58
+                    height: Math.round(58 * win.railScale)
 
                     Rectangle {
                         anchors.fill: parent
@@ -152,7 +181,7 @@ ApplicationWindow {
                             text: modelData.title
                             elide: Text.ElideRight
                             font.family: theme.sans
-                            font.pixelSize: 14
+                            font.pixelSize: Math.round(14 * win.railScale)
                             color: theme.ink
                             opacity: backend.index === index ? 1 : 0.7
                         }
@@ -162,7 +191,7 @@ ApplicationWindow {
                                   : modelData.hasAudio ? "" : qsTr("reading only")
                             elide: Text.ElideRight
                             font.family: theme.sans
-                            font.pixelSize: 11
+                            font.pixelSize: Math.round(11 * win.railScale)
                             color: theme.muted
                             opacity: backend.index === index ? 0.9 : 0.6
                         }
@@ -227,26 +256,25 @@ ApplicationWindow {
 
             // A page, not a wall: the lyrics keep a readable measure and sit
             // in the middle of a wide, tiled window.
-            readonly property int measure: Math.min(width - 96, 820)
 
             Item {
                 id: header
                 width: parent.width
-                height: headerColumn.height + 56
+                height: headerColumn.height + Math.round(56 * win.ui)
 
                 Column {
                     id: headerColumn
                     x: (parent.width - width) / 2
-                    y: 30
-                    width: stage.measure
-                    spacing: 7
+                    y: Math.round(30 * win.ui)
+                    width: win.wide
+                    spacing: Math.round(7 * win.ui)
 
                     Text {
                         width: parent.width
                         text: backend.title
                         elide: Text.ElideRight
                         font.family: theme.serif
-                        font.pixelSize: 33
+                        font.pixelSize: Math.round(33 * win.ui)
                         color: theme.ink
                     }
                     Text {
@@ -286,7 +314,7 @@ ApplicationWindow {
 
                 Text {
                     anchors.right: headerColumn.right
-                    y: 40
+                    y: Math.round(40 * win.ui)
                     text: backend.hasAudio
                           ? win.clock(backend.position) + " / " + win.clock(backend.duration)
                           : qsTr("%1 of %2").arg(backend.currentLine + 1).arg(backend.lines.length)
@@ -307,20 +335,22 @@ ApplicationWindow {
                 anchors.bottom: footer.top
                 clip: true
 
+
                 Column {
                     id: ktv
-                    width: stage.measure
+                    width: win.measure
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: -16 + shift
-                    spacing: 26
+                    anchors.verticalCenterOffset: -Math.round(win.lyricSize * 0.4) + shift
+                    spacing: Math.round(win.lyricSize * 0.62)
 
                     property real shift: 0
+                    onHeightChanged: console.log("ktv h", height, "y", y)
 
                     LyricLineItem {
                         width: ktv.width
                         number: backend.currentLine
-                        textSize: 40
+                        textSize: win.lyricSize
                         highlighted: true
                         marker: true
                         showGloss: true
@@ -330,7 +360,7 @@ ApplicationWindow {
                     LyricLineItem {
                         width: ktv.width
                         number: backend.currentLine + 1
-                        textSize: 26
+                        textSize: Math.round(win.lyricSize * 0.65)
                         visible: backend.currentLine + 1 < backend.lines.length
                         line: backend.lines[backend.currentLine + 1] || ({})
                     }
@@ -364,7 +394,7 @@ ApplicationWindow {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                height: 96
+                height: Math.round(96 * Math.max(0.92, win.ui))
 
                 Rectangle {
                     width: parent.width
@@ -389,8 +419,8 @@ ApplicationWindow {
                 }
 
             Row {
-                    x: (parent.width - stage.measure) / 2
-                    y: 24
+                    x: (parent.width - win.wide) / 2
+                    y: Math.round(24 * Math.max(0.9, win.ui))
                     spacing: 32
 
                     Text {
@@ -435,9 +465,9 @@ ApplicationWindow {
                 }
 
                 Text {
-                    x: (parent.width - stage.measure) / 2
-                    y: 62
-                    width: stage.measure
+                    x: (parent.width - win.wide) / 2
+                    y: Math.round(62 * Math.max(0.9, win.ui))
+                    width: win.wide
                     elide: Text.ElideRight
                     text: qsTr("Space · ← → line · L repeat · E reading · Ctrl L link · ? keys")
                     font.family: theme.mono

@@ -17,15 +17,17 @@ Item {
     readonly property var runs: line && line.runs ? line.runs : []
     readonly property string gloss: line && line.gloss ? line.gloss : ""
     readonly property int readingSize: Math.max(10, Math.round(textSize * 0.4))
+    readonly property int glossSize: Math.max(11, Math.round(textSize * 0.33))
+    readonly property int inset: Math.round(textSize * 0.55)
 
     width: parent ? parent.width : 0
-    implicitHeight: body.height + (glossText.visible ? glossText.height + 10 : 0)
+    implicitHeight: body.height + (glossText.visible ? glossText.height + Math.round(textSize * 0.25) : 0)
 
     Rectangle {
         id: markerBar
         x: 0
         y: 4
-        width: 3
+        width: Math.max(2, Math.round(textSize * 0.08))
         height: Math.max(0, body.height - 8)
         color: theme.accent
         opacity: root.marker && root.highlighted ? 1 : 0
@@ -34,8 +36,8 @@ Item {
 
     Flow {
         id: body
-        x: 26
-        width: Math.max(0, root.width - 26)
+        x: root.inset
+        width: Math.max(0, root.width - root.inset)
 
         Repeater {
             model: root.runs
@@ -72,13 +74,13 @@ Item {
     Text {
         id: glossText
         visible: root.showGloss && root.highlighted && root.gloss.length > 0
-        x: 26
-        y: body.height + 8
-        width: Math.max(0, root.width - 26)
+        x: root.inset
+        y: body.height + Math.round(root.textSize * 0.2)
+        width: Math.max(0, root.width - root.inset)
         text: root.gloss
         color: theme.muted
         font.family: theme.sans
-        font.pixelSize: 13
+        font.pixelSize: root.glossSize
         lineHeight: 1.15
         wrapMode: Text.Wrap
     }

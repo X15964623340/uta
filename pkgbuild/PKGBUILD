@@ -1,6 +1,6 @@
 pkgname=uta
 pkgver=0.1.0
-pkgrel=4
+pkgrel=5
 pkgdesc='Listen to a Japanese song, one line at a time'
 arch=('x86_64' 'aarch64')
 license=('MIT')
