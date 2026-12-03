@@ -170,6 +170,19 @@ private slots:
         QCOMPARE(backend.currentLine(), 2);
     }
 
+    void shareTextKeepsOnlyTheLink()
+    {
+        QCOMPARE(Backend::urlInText(QStringLiteral("分享单曲 | 夜の歌 http://163cn.tv/abc123 （来自网易云音乐）")),
+                 QStringLiteral("http://163cn.tv/abc123"));
+        QCOMPARE(Backend::urlInText(QStringLiteral("no address here")), QString());
+        QCOMPARE(Backend::urlInText(QStringLiteral("look: https://example.com/a.mp3.")),
+                 QStringLiteral("https://example.com/a.mp3"));
+
+        QVERIFY(Backend::isMusicPage(QUrl("https://music.163.com/song?id=1")));
+        QVERIFY(Backend::isMusicPage(QUrl("https://youtu.be/xyz")));
+        QVERIFY(!Backend::isMusicPage(QUrl("https://example.com/song.mp3")));
+    }
+
     void linksPairWithTheirSiblingLyrics()
     {
         const QUrl media("https://example.com/music/night%20song.mp3?token=1");

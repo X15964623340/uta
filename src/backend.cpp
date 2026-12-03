@@ -1,13 +1,17 @@
 #include "backend.h"
 
 #include <QAudioOutput>
+#include <QClipboard>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QGuiApplication>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QRegularExpression>
 #include <QStandardPaths>
+#include <QStringList>
 #include <QTimer>
 #include <QUrl>
 
@@ -15,7 +19,73 @@
 
 namespace {
 
+// Pages that carry a song, not a file. A link from these is worth reading for
+// its title, but nothing more: streaming the audio out of them is not ours to
+// do, and the app never does it.
+bool isPageHost(const QString &host) {
+    static const QStringList kHosts{
+        "music.163.com", "163cn.tv", "y.music.163.com", "y.qq.com", "i.y.qq.com",
+        "c.y.qq.com", "music.qq.com", "youtube.com", "youtu.be", "bilibili.com",
+        "b23.tv", "open.spotify.com", "spotify.link", "soundcloud.com",
+        "music.apple.com", "kugou.com", "kuwo.cn", "douyin.com", "v.douyin.com"};
+    const QString bare = host.startsWith("www.") ? host.mid(4) : host;
+    for (const auto &known : kHosts) {
+        if (bare == known || bare.endsWith("." + known))
+            return true;
+    }
+    return false;
+}
+
+QString decodeEntities(QString text) {
+    text.replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'")
+        .replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ");
+    return text;
+}
+
+QString pageTitleOf(const QString &html) {
+    static const QRegularExpression kMeta(
+        R"(<meta[^>]+(?:property|name)=["']og:title["'][^>]+content=["']([^"']+)["'])",
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression kMetaReversed(
+        R"(<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']og:title["'])",
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression kTitle(R"(<title[^>]*>([^<]*)</title>)",
+                                           QRegularExpression::CaseInsensitiveOption);
+
+    for (const auto *re : {&kMeta, &kMetaReversed}) {
+        const auto match = re->match(html);
+        if (match.hasMatch())
+            return decodeEntities(match.captured(1)).trimmed();
+    }
+    const auto match = kTitle.match(html);
+    if (match.hasMatch())
+        return decodeEntities(match.captured(1)).trimmed();
+    return {};
+}
+
+// "夜の歌 - 中島みゆき - 网易云音乐" names the song in its first part.
+QString leadTitle(QString title) {
+    static const QRegularExpression kSeparators(R"(\s[-–—]\s|\s[|｜]\s|[｜|])");
+    const auto match = kSeparators.match(title);
+    if (match.hasMatch())
+        title = title.left(match.capturedStart()).trimmed();
+    static const QRegularExpression kSite(R"(\s*(网易云音乐|QQ音乐|哔哩哔哩|YouTube|Spotify)$)",
+                                          QRegularExpression::CaseInsensitiveOption);
+    title.remove(kSite);
+    return title.trimmed();
+}
+
+QString plain(const QString &text) {
+    QString out = text.toLower();
+    out.remove(QRegularExpression(R"([\s\p{P}\p{S}])"));
+    return out;
+}
+
 const QStringList kAudioSuffixes{"mp3", "flac", "m4a", "ogg", "opus", "wav", "aac"};
+
+bool looksLikeAudio(const QUrl &url) {
+    return kAudioSuffixes.contains(QFileInfo(url.path()).suffix().toLower());
+}
 
 // A library is a folder of .lrc files, at most three levels deep so a music
 // folder organised by artist still reads.
@@ -276,24 +346,126 @@ QUrl Backend::lyricsUrlFor(const QUrl &media) {
     return lrc;
 }
 
+QString Backend::urlInText(const QString &text) {
+    static const QRegularExpression kUrl(R"(https?://[^\s"'<>()\[\]{}，。！？、；：]+)");
+    const auto match = kUrl.match(text);
+    if (!match.hasMatch())
+        return {};
+    QString url = match.captured(0);
+    while (!url.isEmpty() && QString(".,;:!?)]}").contains(url.back()))
+        url.chop(1);
+    return url;
+}
+
+bool Backend::isMusicPage(const QUrl &url) {
+    return isPageHost(url.host());
+}
+
+QString Backend::clipboardText() const {
+    return QGuiApplication::clipboard()->text().left(4000).trimmed();
+}
+
+QString Backend::clipboardUrl() const {
+    return urlInText(clipboardText());
+}
+
+bool Backend::pasteClipboard() {
+    const QString url = clipboardUrl();
+    if (url.isEmpty()) {
+        setNotice(tr("The clipboard has no link in it."));
+        return false;
+    }
+    return openUrl(url);
+}
+
 bool Backend::openUrl(const QString &text) {
-    const QUrl url = QUrl::fromUserInput(text.trimmed());
+    const QString found = urlInText(text);
+    const QUrl url = QUrl::fromUserInput(found.isEmpty() ? text.trimmed() : found);
     if (!url.isValid() || url.host().isEmpty()
         || (url.scheme() != "http" && url.scheme() != "https")) {
         setNotice(tr("That is not a web address."));
         return false;
     }
 
-    Track track;
-    const QString name = QFileInfo(url.fileName()).completeBaseName();
     if (isLyricsUrl(url)) {
+        Track track;
         track.remoteLyrics = url;
-        track.title = name;
-    } else {
-        track.remoteAudio = url;
-        track.remoteLyrics = lyricsUrlFor(url);
-        track.title = name;
+        track.title = QFileInfo(url.fileName()).completeBaseName();
+        track.artist = tr("From a link");
+        m_links.append(track);
+        setNotice("");
+        scan();
+        openByKey(keyOf(track));
+        return true;
     }
+
+    if (looksLikeAudio(url)) {
+        addAudioLink(url);
+        return true;
+    }
+
+    // No file suffix: it may be a song page or an extensionless stream. Ask
+    // for the content type before deciding.
+    if (isMusicPage(url)) {
+        fetchPage(url);
+        return true;
+    }
+    probeUrl(url);
+    return true;
+}
+
+void Backend::openByKey(const QString &key) {
+    for (int i = 0; i < m_songs.size(); ++i) {
+        if (keyOf(m_songs.at(i)) == key) {
+            if (i != m_index)
+                load(i);
+            return;
+        }
+    }
+}
+
+void Backend::probeUrl(const QUrl &url) {
+    if (m_probeReply) {
+        m_probeReply->abort();
+        m_probeReply->deleteLater();
+        m_probeReply = nullptr;
+    }
+
+    QNetworkRequest request(url);
+    request.setHeader(QNetworkRequest::UserAgentHeader, "uta/0.1");
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::NoLessSafeRedirectPolicy);
+    QNetworkReply *reply = m_net.head(request);
+    m_probeReply = reply;
+    setNotice(tr("Looking at the link…"));
+
+    QTimer::singleShot(8000, this, [reply] {
+        if (reply && reply->isRunning())
+            reply->abort();
+    });
+
+    connect(reply, &QNetworkReply::finished, this, [this, reply, url] {
+        reply->deleteLater();
+        if (m_probeReply == reply)
+            m_probeReply = nullptr;
+
+        const QString type = reply->header(QNetworkRequest::ContentTypeHeader)
+                                 .toString().toLower();
+        // A page announces itself; a stream does not. Anything else keeps the
+        // old behaviour and is handed to the player as-is.
+        if (reply->error() == QNetworkReply::NoError && type.startsWith("text/html")) {
+            fetchPage(url);
+            return;
+        }
+        addAudioLink(url);
+    });
+}
+
+void Backend::addAudioLink(const QUrl &url) {
+    Track track;
+    track.remoteAudio = url;
+    track.remoteLyrics = lyricsUrlFor(url);
+    track.title = QFileInfo(url.fileName()).completeBaseName();
     track.artist = tr("From a link");
 
     for (int i = 0; i < m_links.size(); ++i) {
@@ -307,14 +479,77 @@ bool Backend::openUrl(const QString &text) {
 
     // Rebuild the rail, then open the link rather than the first song.
     scan();
+    openByKey(keyOf(track));
+}
+
+int Backend::localMatch(const QString &pageTitle) const {
+    const QString wanted = plain(leadTitle(pageTitle));
+    if (wanted.size() < 2)
+        return -1;
+    int loose = -1;
     for (int i = 0; i < m_songs.size(); ++i) {
-        if (keyOf(m_songs.at(i)) == keyOf(track)) {
-            if (i != m_index)
-                load(i);
-            break;
-        }
+        const Track &song = m_songs.at(i);
+        if (song.lyricsPath.isEmpty() || !song.hasAudio())
+            continue;
+        const QString have = plain(song.title);
+        if (have == wanted)
+            return i;
+        if (loose < 0 && have.size() >= 3 && (have.contains(wanted) || wanted.contains(have)))
+            loose = i;
     }
-    return true;
+    return loose;
+}
+
+void Backend::fetchPage(const QUrl &url) {
+    if (m_pageReply) {
+        m_pageReply->abort();
+        m_pageReply->deleteLater();
+        m_pageReply = nullptr;
+    }
+
+    QNetworkRequest request(url);
+    request.setHeader(QNetworkRequest::UserAgentHeader, "uta/0.1");
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::NoLessSafeRedirectPolicy);
+    QPointer<QNetworkReply> reply = m_net.get(request);
+    m_pageReply = reply;
+    setNotice(tr("Reading the link…"));
+
+    QTimer::singleShot(10000, this, [reply] {
+        if (reply && reply->isRunning())
+            reply->abort();
+    });
+
+    connect(reply, &QNetworkReply::finished, this, [this, reply, url] {
+        if (!reply)
+            return;
+        reply->deleteLater();
+        if (m_pageReply == reply)
+            m_pageReply = nullptr;
+        if (reply->error() != QNetworkReply::NoError) {
+            setNotice(tr("That link did not answer."));
+            return;
+        }
+
+        // Only the name is taken from the page: the audio and the lyrics stay
+        // with their owners.
+        const QString html = QString::fromUtf8(reply->readAll().left(300000));
+        const QString raw = pageTitleOf(html);
+        const QString title = leadTitle(raw);
+        if (title.isEmpty()) {
+            setNotice(tr("That link did not name a song."));
+            return;
+        }
+
+        const int index = localMatch(raw);
+        if (index >= 0) {
+            load(index);
+            setNotice(tr("This is a page link — \"%1\" is in your folder, so it is playing.").arg(m_title));
+            return;
+        }
+        setNotice(tr("That is a page, not an audio link. \"%1\" is not in %2 yet.")
+                      .arg(title, m_folder));
+    });
 }
 
 void Backend::fetchLyrics(const QUrl &url, const QString &identity) {

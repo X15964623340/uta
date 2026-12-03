@@ -59,6 +59,7 @@ ApplicationWindow {
         { key: "L", text: qsTr("Repeat the current line.") },
         { key: "E", text: qsTr("Write the reading for this line.") },
         { key: "Ctrl L", text: qsTr("Open an audio or .lrc link.") },
+        { key: "Ctrl V", text: qsTr("Open the link on the clipboard.") },
         { key: "?", text: qsTr("This list.") },
         { key: "Q", text: qsTr("Quit.") }
     ]
@@ -79,7 +80,9 @@ ApplicationWindow {
     function closeSheet() { sheet = "" }
 
     function openLink() {
-        linkField.text = ""
+        // A shared song usually arrives as a sentence plus a link; start from
+        // whatever the clipboard holds so it is one Return away.
+        linkField.text = backend.clipboardUrl()
         sheet = "link"
     }
 
@@ -96,6 +99,7 @@ ApplicationWindow {
     Shortcut { sequence: "L"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.toggleLoop() }
     Shortcut { sequence: "E"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: win.openEditor() }
     Shortcut { sequence: "Ctrl+L"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: win.openLink() }
+    Shortcut { sequence: "Ctrl+V"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.pasteClipboard() }
     Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: win.sheet = "help" }
     Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: Qt.quit() }
 
@@ -242,7 +246,7 @@ ApplicationWindow {
                     x: 24
                     y: 38
                     width: parent.width - 48
-                    text: qsTr("Drop a .lrc or a song here")
+                    text: qsTr("Paste a link, or drop a song here")
                     font.family: theme.sans
                     font.pixelSize: 11
                     color: theme.muted
@@ -521,7 +525,7 @@ ApplicationWindow {
                     y: Math.round(62 * Math.max(0.9, win.ui))
                     width: win.columnWidth
                     elide: Text.ElideRight
-                    text: qsTr("Space · ← → line · L repeat · E reading · Ctrl L link · ? keys")
+                    text: qsTr("Space · ← → line · L repeat · E reading · Ctrl L link · Ctrl V paste · ? keys")
                     font.family: theme.mono
                     font.pixelSize: 10
                     color: theme.faint

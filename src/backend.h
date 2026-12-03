@@ -19,8 +19,8 @@ class QNetworkReply;
 class QFileSystemWatcher;
 class QTimer;
 
-// One song in the library: a built-in one rendered from code, the lyrics and
-// audio a folder held, or a pair of links played straight off the web.
+// One song in the library: a built-in reading page, the lyrics and audio a
+// folder held, or a pair of links played straight off the web.
 struct Track {
     QString title;
     QString artist;
@@ -92,6 +92,15 @@ public slots:
     static QUrl lyricsUrlFor(const QUrl &media);
     static bool isLyricsUrl(const QUrl &url);
 
+    // A share sheet usually gives a sentence with a link inside it; this digs
+    // the first http(s) address out of that.
+    static QString urlInText(const QString &text);
+    static bool isMusicPage(const QUrl &url);
+
+    Q_INVOKABLE QString clipboardText() const;
+    Q_INVOKABLE QString clipboardUrl() const;
+    Q_INVOKABLE bool pasteClipboard();
+
 signals:
     void tracksChanged();
     void songChanged();
@@ -111,6 +120,11 @@ private:
     void tick();
     void setNotice(const QString &notice);
     void fetchLyrics(const QUrl &url, const QString &identity);
+    void fetchPage(const QUrl &url);
+    int localMatch(const QString &pageTitle) const;
+    void probeUrl(const QUrl &url);
+    void openByKey(const QString &key);
+    void addAudioLink(const QUrl &url);
     const Track &current() const;
 
     QList<Track> m_songs;
@@ -131,6 +145,8 @@ private:
     QList<Track> m_links;
     QNetworkAccessManager m_net;
     QPointer<QNetworkReply> m_reply;
+    QPointer<QNetworkReply> m_pageReply;
+    QPointer<QNetworkReply> m_probeReply;
 
     QMediaPlayer m_player;
     QAudioOutput *m_audio = nullptr;
