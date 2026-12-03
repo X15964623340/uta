@@ -1,4 +1,5 @@
 #include <QDir>
+#include <QSettings>
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
@@ -218,10 +219,39 @@ private slots:
     void themeKeepsCornersSharpWithoutHyprland()
     {
         // A hyprctl that cannot run leaves the corners sharp, like Omarchy's
-        // default; no desktop is consulted, so the test is the same anywhere.
-        Theme theme(nullptr, QStringLiteral("/nonexistent/hyprctl"));
+        // default; the palette starts light here so the test is the same
+        // anywhere.
+        QTemporaryDir dir;
+        QSettings prefs(dir.filePath("prefs.ini"), QSettings::IniFormat);
+        prefs.setValue("appearance/dark", false);
+        prefs.sync();
+
+        Theme theme(nullptr, QStringLiteral("/nonexistent/hyprctl"), prefs.fileName());
         QCOMPARE(theme.accent(), QString("#D97757"));
         QCOMPARE(theme.radius(), 0);
+    }
+
+    void themeTurnsDarkAndRemembersIt()
+    {
+        QTemporaryDir dir;
+        const QString prefs = dir.filePath("prefs.ini");
+        {
+            QSettings start(prefs, QSettings::IniFormat);
+            start.setValue("appearance/dark", false);
+            start.sync();
+        }
+        {
+            Theme theme(nullptr, QStringLiteral("/nonexistent/hyprctl"), prefs);
+            QCOMPARE(theme.canvas(), QString("#FAF9F5"));
+            theme.setDark(true);
+            QCOMPARE(theme.canvas(), QString("#262624"));
+            QCOMPARE(theme.ink(), QString("#F0EEE6"));
+        }
+        Theme again(nullptr, QStringLiteral("/nonexistent/hyprctl"), prefs);
+        QVERIFY(again.dark());
+        QCOMPARE(again.rail(), QString("#1F1E1D"));
+        again.setDark(false);
+        QCOMPARE(again.canvas(), QString("#FAF9F5"));
     }
 
     void themeFollowsHyprlandRounding()
@@ -236,7 +266,10 @@ private slots:
         QVERIFY(QFile::setPermissions(command, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
         QVERIFY(script(response, "{\"int\":0}"));
 
-        Theme theme(nullptr, command);
+        QSettings prefs(dir.filePath("prefs.ini"), QSettings::IniFormat);
+        prefs.setValue("appearance/dark", false);
+        prefs.sync();
+        Theme theme(nullptr, command, prefs.fileName());
         QCOMPARE(theme.radius(), 0);
         QVERIFY(script(response, "{\"int\":8}"));
         QTRY_COMPARE(theme.radius(), 8);

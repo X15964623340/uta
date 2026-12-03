@@ -12,6 +12,7 @@ ApplicationWindow {
     visible: true
     title: "Uta"
     color: theme.canvas
+    Behavior on color { ColorAnimation { duration: 200 } }
 
     property string sheet: ""      // "", "help", "edit", "link"
     property int editing: 0
@@ -60,6 +61,7 @@ ApplicationWindow {
         { key: "E", text: qsTr("Write the reading for this line.") },
         { key: "Ctrl L", text: qsTr("Open an audio or .lrc link.") },
         { key: "Ctrl V", text: qsTr("Open the link on the clipboard.") },
+        { key: "D", text: qsTr("Light or dark.") },
         { key: "?", text: qsTr("This list.") },
         { key: "Q", text: qsTr("Quit.") }
     ]
@@ -100,6 +102,7 @@ ApplicationWindow {
     Shortcut { sequence: "E"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: win.openEditor() }
     Shortcut { sequence: "Ctrl+L"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: win.openLink() }
     Shortcut { sequence: "Ctrl+V"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.pasteClipboard() }
+    Shortcut { sequence: "D"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: theme.dark = !theme.dark }
     Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: win.sheet = "help" }
     Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: Qt.quit() }
 
@@ -120,6 +123,7 @@ ApplicationWindow {
             height: parent.height
             visible: !win.compact
             color: theme.rail
+            Behavior on color { ColorAnimation { duration: 200 } }
 
             Column {
                 x: 24
@@ -546,8 +550,8 @@ ApplicationWindow {
 
         Rectangle {
             anchors.fill: parent
-            color: theme.ink
-            opacity: 0.06
+            color: theme.scrim
+            opacity: theme.scrimOpacity
             MouseArea { anchors.fill: parent; onClicked: win.closeSheet() }
         }
 
@@ -626,8 +630,8 @@ ApplicationWindow {
 
         Rectangle {
             anchors.fill: parent
-            color: theme.ink
-            opacity: 0.06
+            color: theme.scrim
+            opacity: theme.scrimOpacity
             MouseArea { anchors.fill: parent; onClicked: win.closeSheet() }
         }
 
@@ -756,8 +760,8 @@ ApplicationWindow {
 
         Rectangle {
             anchors.fill: parent
-            color: theme.ink
-            opacity: 0.06
+            color: theme.scrim
+            opacity: theme.scrimOpacity
             MouseArea { anchors.fill: parent; onClicked: win.closeSheet() }
         }
 

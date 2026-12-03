@@ -1,9 +1,12 @@
 // Corner tracking follows Omacut (MIT, David Heinemeier Hansson).
 #include "theme.h"
 
+#include <QDir>
 #include <QFontDatabase>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
+#include <QSettings>
 #include <QStandardPaths>
 
 namespace {
@@ -35,7 +38,36 @@ QString Theme::monoFamily() {
     return family;
 }
 
-Theme::Theme(QObject *parent, const QString &hyprctl) : QObject(parent) {
+bool Theme::systemPrefersDark() {
+    QFile file(QDir::homePath() + "/.local/state/omarchy/current/theme/colors.toml");
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    static const QRegularExpression kBackground(
+        R"re(^background\s*=\s*"#([0-9a-fA-F]{6}))re", QRegularExpression::MultilineOption);
+    const auto match = kBackground.match(QString::fromUtf8(file.readAll()));
+    if (!match.hasMatch())
+        return false;
+    const QString hex = match.captured(1);
+    const int r = hex.mid(0, 2).toInt(nullptr, 16);
+    const int g = hex.mid(2, 2).toInt(nullptr, 16);
+    const int b = hex.mid(4, 2).toInt(nullptr, 16);
+    // Rec. 709 luma; a dark wallpaper means the reader is in a dark room.
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b < 118;
+}
+
+Theme::Theme(QObject *parent, const QString &hyprctl, const QString &settingsFile)
+    : QObject(parent), m_settingsFile(settingsFile) {
+    {
+        QSettings settings = m_settingsFile.isEmpty()
+                                 ? QSettings("uta", "uta")
+                                 : QSettings(m_settingsFile, QSettings::IniFormat);
+        if (settings.contains("appearance/dark"))
+            m_dark = settings.value("appearance/dark").toBool();
+        else
+            m_dark = systemPrefersDark();
+        m_settingsLoaded = true;
+    }
+
     // Hyprland's decoration:rounding can be changed by a theme or by hand, so
     // ask hyprctl for the effective value rather than reading its config.
     m_hyprctl = !hyprctl.isEmpty() ? hyprctl
@@ -70,6 +102,23 @@ Theme::~Theme() {
         m_roundingProcess.kill();
         m_roundingProcess.waitForFinished(1000);
     }
+}
+
+void Theme::setDark(bool dark) {
+    if (m_dark == dark)
+        return;
+    m_dark = dark;
+    persist();
+    emit changed();
+}
+
+void Theme::persist() {
+    if (!m_settingsLoaded)
+        return;
+    QSettings settings = m_settingsFile.isEmpty()
+                             ? QSettings("uta", "uta")
+                             : QSettings(m_settingsFile, QSettings::IniFormat);
+    settings.setValue("appearance/dark", m_dark);
 }
 
 void Theme::refreshRounding() {
