@@ -58,5 +58,16 @@
   "Next song": "下一首",
   "%1 of %2 songs": "第 %1 首 / 共 %2 首",
   "This link holds no lyrics.": "这个链接里没有歌词。",
-  "From a link": "来自链接"
+  "From a link": "来自链接",
+  "Read this line": "朗读这句",
+  "Reading…": "朗读中…",
+  "Read the current line aloud.": "朗读当前这一句",
+  "Space · ← → line · P read · L repeat · E reading · Ctrl L link · Ctrl V paste · ? keys": "空格 · ← → 逐句 · P 朗读 · L 循环 · E 注音 · Ctrl+L 链接 · Ctrl+V 粘贴 · ? 快捷键",
+  "The Japanese voice is not installed. Run uta-install-voice.": "日语朗读引擎还没安装，运行 uta-install-voice。",
+  "The voice did not play: %1": "朗读没能播放：%1",
+  "The voice could not be written: %1": "朗读音频没能写入：%1",
+  "the cache is not writable": "缓存目录不可写",
+  "the engine stopped early": "引擎提前退出",
+  "The Japanese voice could not start. Run uta-install-voice.": "日语朗读引擎没能启动，运行 uta-install-voice。",
+  "There is nothing to read on this line.": "这一句没有可朗读的内容。"
 }

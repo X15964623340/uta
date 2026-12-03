@@ -11,7 +11,8 @@ HEADERS += \
     src/lyrics.h \
     src/song.h \
     src/theme.h \
-    src/translator.h
+    src/translator.h \
+    src/voice.h
 
 SOURCES += \
     src/main.cpp \
@@ -21,6 +22,7 @@ SOURCES += \
     src/lyrics.cpp \
     src/song.cpp \
     src/theme.cpp \
-    src/translator.cpp
+    src/translator.cpp \
+    src/voice.cpp
 
 RESOURCES += src/resources.qrc

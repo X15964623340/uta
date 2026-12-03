@@ -58,6 +58,7 @@ ApplicationWindow {
         { key: "← →", text: qsTr("Previous or next line.") },
         { key: "↑ ↓", text: qsTr("Previous or next song.") },
         { key: "L", text: qsTr("Repeat the current line.") },
+        { key: "P", text: qsTr("Read the current line aloud.") },
         { key: "E", text: qsTr("Write the reading for this line.") },
         { key: "Ctrl L", text: qsTr("Open an audio or .lrc link.") },
         { key: "Ctrl V", text: qsTr("Open the link on the clipboard.") },
@@ -101,6 +102,7 @@ ApplicationWindow {
     Shortcut { sequence: "Up"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.loadSong(backend.index - 1) }
     Shortcut { sequence: "Down"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.loadSong(backend.index + 1) }
     Shortcut { sequence: "L"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.toggleLoop() }
+    Shortcut { sequence: "P"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.speakCurrent() }
     Shortcut { sequence: "E"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: win.openEditor() }
     Shortcut { sequence: "Ctrl+L"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: win.openLink() }
     Shortcut { sequence: "Ctrl+V"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.pasteClipboard() }
@@ -525,6 +527,31 @@ ApplicationWindow {
                     }
 
                     Text {
+                        text: backend.reading ? qsTr("Reading…") : qsTr("Read this line")
+                        font.family: theme.sans
+                        font.pixelSize: 13
+                        color: backend.reading ? theme.accent : theme.ink
+                        opacity: readHover.hovered || backend.reading ? 1 : 0.86
+                        enabled: !backend.reading
+
+                        Rectangle {
+                            y: parent.height + 4
+                            width: parent.width
+                            height: 1
+                            color: theme.accent
+                            opacity: readHover.hovered && !backend.reading ? 1 : 0
+                        }
+                        HoverHandler { id: readHover }
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -8
+                            enabled: !backend.reading
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: backend.speakCurrent()
+                        }
+                    }
+
+                    Text {
                         visible: backend.hasAudio
                         text: qsTr("Repeat line")
                         font.family: theme.sans
@@ -547,7 +574,7 @@ ApplicationWindow {
                     y: Math.round(62 * Math.max(0.9, win.ui))
                     width: win.columnWidth
                     elide: Text.ElideRight
-                    text: qsTr("Space · ← → line · L repeat · E reading · Ctrl L link · Ctrl V paste · ? keys")
+                    text: qsTr("Space · ← → line · P read · L repeat · E reading · Ctrl L link · Ctrl V paste · ? keys")
                     font.family: theme.mono
                     font.pixelSize: 10
                     color: theme.faint

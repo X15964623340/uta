@@ -12,6 +12,7 @@
 #include "song.h"
 #include "theme.h"
 #include "translator.h"
+#include "voice.h"
 
 class UtaTests : public QObject {
     Q_OBJECT
@@ -67,6 +68,33 @@ private slots:
         const auto runs = Lyrics::runs("a{b");
         QCOMPARE(runs.size(), 1);
         QCOMPARE(runs.at(0).toMap().value("text").toString(), QString("a{b"));
+    }
+
+    void voiceSpeaksWithoutTheReadingMarks()
+    {
+        QCOMPARE(Voice::spokenText("{二人|ふたり}が{乗|の}っています"),
+                 QString("二人が乗っています"));
+        QCOMPARE(Voice::spokenText("plain line"), QString("plain line"));
+        QCOMPARE(Voice::spokenText("a{b"), QString("a{b"));
+        QCOMPARE(Voice::cacheKey("same").size(), 40);
+        QVERIFY(Voice::cacheKey("one") != Voice::cacheKey("two"));
+    }
+
+    void voiceWithoutAnEngineSaysSo()
+    {
+        QTemporaryDir root;
+        const QByteArray old = qgetenv("UTA_VOICE_ROOT");
+        qputenv("UTA_VOICE_ROOT", root.path().toUtf8());
+        Voice voice;
+        QVERIFY(!voice.available());
+        QSignalSpy failed(&voice, &Voice::failed);
+        voice.speak("{歌|うた}");
+        QCOMPARE(failed.count(), 1);
+        QVERIFY(!failed.at(0).at(0).toString().isEmpty());
+        if (old.isEmpty())
+            qunsetenv("UTA_VOICE_ROOT");
+        else
+            qputenv("UTA_VOICE_ROOT", old);
     }
 
     void annotationsRoundTrip()

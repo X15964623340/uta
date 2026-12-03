@@ -5,7 +5,7 @@ TEMPLATE = app
 
 INCLUDEPATH += ../src
 
-HEADERS += ../src/annotate.h ../src/backend.h ../src/lyrics.h ../src/song.h ../src/annotations.h ../src/theme.h ../src/translator.h
+HEADERS += ../src/annotate.h ../src/backend.h ../src/lyrics.h ../src/song.h ../src/annotations.h ../src/theme.h ../src/translator.h ../src/voice.h
 
 SOURCES += uta_tests.cpp \
     ../src/annotate.cpp \
@@ -14,6 +14,7 @@ SOURCES += uta_tests.cpp \
     ../src/song.cpp \
     ../src/annotations.cpp \
     ../src/theme.cpp \
-    ../src/translator.cpp
+    ../src/translator.cpp \
+    ../src/voice.cpp
 
 RESOURCES += ../src/resources.qrc

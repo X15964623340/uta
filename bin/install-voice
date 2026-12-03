@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Install the optional local Japanese voice for uta. It lives beside the app's
+# MeCab engine, not in the package, because the model is 74 MB and the Python
+# runtime around it is another 300 MB. Nothing here needs root.
+
+set -euo pipefail
+
+root="${UTA_VOICE_ROOT:-$HOME/.local/share/uta/voice}"
+python="${UTA_PYTHON:-python3}"
+index="${UTA_PIP_INDEX:-https://pypi.org/simple}"
+model=ja_JP-hi_fi_captain-medium
+base="https://huggingface.co/rhasspy/piper-voices/resolve/main/ja/ja_JP/hi_fi_captain/medium"
+
+mkdir -p "$root/model"
+
+if [ ! -x "$root/venv/bin/python" ]; then
+    echo "Creating the voice environment in $root/venv"
+    "$python" -m venv "$root/venv"
+fi
+
+PIP_INDEX_URL="$index" "$root/venv/bin/pip" install -q --upgrade pip
+PIP_INDEX_URL="$index" "$root/venv/bin/pip" install -q piper-tts
+
+# pyopenjtalk has no wheel for every Python, so it may build here. Its build
+# asks for Python.h, and on this machine python3-config points at the sandbox
+# copy which does not carry it; use the system headers when that happens.
+include="$("$python" -c 'import sysconfig; print(sysconfig.get_paths()["include"])')"
+if [ ! -f "$include/Python.h" ]; then
+    for candidate in /usr/include/python3.*; do
+        if [ -f "$candidate/Python.h" ]; then
+            include="$candidate"
+            break
+        fi
+    done
+fi
+if [ ! -f "$include/Python.h" ]; then
+    echo "Python.h was not found; install the Python headers for pyopenjtalk." >&2
+    exit 1
+fi
+CFLAGS="-I$include" CXXFLAGS="-I$include" PIP_INDEX_URL="$index" \
+    "$root/venv/bin/pip" install -q pyopenjtalk
+
+if [ ! -s "$root/model/$model.onnx" ]; then
+    echo "Downloading the Japanese voice (74 MB)"
+    curl -fL --retry 3 --progress-bar \
+        "$base/$model.onnx?download=true" -o "$root/model/$model.onnx.part"
+    mv "$root/model/$model.onnx.part" "$root/model/$model.onnx"
+fi
+if [ ! -s "$root/model/$model.onnx.json" ]; then
+    curl -fL --retry 3 -sS \
+        "$base/$model.onnx.json?download=true" -o "$root/model/$model.onnx.json"
+fi
+if [ ! -s "$root/model/MODEL_CARD" ]; then
+    curl -fL --retry 3 -sS "$base/MODEL_CARD?download=true" -o "$root/model/MODEL_CARD"
+fi
+
+cat > "$root/README.md" <<'TXT'
+# uta's Japanese voice
+
+Piper 1.8 with the `ja_JP-hi_fi_captain-medium` model: two speakers (0 female,
+1 male), 22.05 kHz, run locally through the Python environment in `venv/`.
+
+The voice is trained on the Hi-Fi-Captain corpus and is licensed
+CC BY-NC-SA 4.0 — personal, non-commercial use, with attribution. See
+`model/MODEL_CARD` and <https://ast-astrec.nict.go.jp/en/release/hi-fi-captain/>.
+
+Remove this directory to uninstall the voice; uta keeps working without it.
+TXT
+
+echo "Checking the voice"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+printf 'こんにちは。\n' | "$root/venv/bin/piper" \
+    -m "$root/model/$model.onnx" -f "$tmp/test.wav" >/dev/null 2>&1
+if [ ! -s "$tmp/test.wav" ]; then
+    echo "The voice did not produce audio." >&2
+    exit 1
+fi
+
+du -sh "$root"
+echo "Japanese voice ready: $root"

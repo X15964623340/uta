@@ -203,6 +203,15 @@ Backend::Backend(const QString &libraryPath, const QString &statePath, QObject *
         setNotice(tr("The audio did not play: %1").arg(message));
     });
 
+    // Reading a line uses a second player, so the song keeps its own position.
+    connect(&m_voice, &Voice::busyChanged, this, &Backend::readingChanged);
+    connect(&m_voice, &Voice::speakingChanged, this, &Backend::readingChanged);
+    connect(&m_voice, &Voice::finished, this, &Backend::resumeAfterReading);
+    connect(&m_voice, &Voice::failed, this, [this](const QString &message) {
+        setNotice(message);
+        resumeAfterReading();
+    });
+
     // Polling the player's position is steadier than its own signal, which
     // arrives in bursts, and it keeps the highlighted line honest.
     m_tick.setInterval(60);
@@ -220,6 +229,7 @@ Backend::Backend(const QString &libraryPath, const QString &statePath, QObject *
 }
 
 Backend::~Backend() {
+    m_voice.stop();
     m_player.stop();
     m_player.setSource(QUrl());
 }
@@ -315,6 +325,8 @@ void Backend::load(int index) {
     if (index < 0 || index >= m_songs.size())
         return;
 
+    m_voice.stop();
+    m_resumeAfterReading = false;
     m_player.stop();
     m_player.setSource(QUrl());
     m_position = 0;
@@ -759,6 +771,11 @@ void Backend::loadSong(int index) {
 void Backend::playPause() {
     if (m_lyrics.isEmpty())
         return;
+    // Space is the user taking over; a reading that is still going should not
+    // start the song again when it ends, or talk over it.
+    if (m_voice.busy() || m_voice.speaking())
+        m_voice.stop();
+    m_resumeAfterReading = false;
     // Without audio the song is read, not sung: Space moves to the next line.
     if (!current().hasAudio()) {
         stepLine(1);
@@ -771,6 +788,31 @@ void Backend::playPause() {
     if (m_duration > 0 && m_player.position() >= m_duration - 50)
         m_player.setPosition(0);
     m_player.play();
+}
+
+void Backend::speakCurrent() {
+    if (m_lines.isEmpty() || m_currentLine < 0 || m_currentLine >= m_lines.size())
+        return;
+    const QString text = lineText(m_currentLine);
+    if (Voice::spokenText(text).trimmed().isEmpty())
+        return;
+    if (!m_voice.available()) {
+        setNotice(tr("The Japanese voice is not installed. Run uta-install-voice."));
+        return;
+    }
+
+    m_resumeAfterReading = playing();
+    if (playing())
+        m_player.pause();
+    m_voice.speak(text);
+}
+
+void Backend::resumeAfterReading() {
+    if (!m_resumeAfterReading)
+        return;
+    m_resumeAfterReading = false;
+    if (current().hasAudio() && !playing())
+        m_player.play();
 }
 
 void Backend::goToLine(int index, bool play) {

@@ -14,6 +14,7 @@
 #include "annotations.h"
 #include "lyrics.h"
 #include "song.h"
+#include "voice.h"
 
 class QAudioOutput;
 class QNetworkReply;
@@ -54,6 +55,7 @@ class Backend : public QObject {
     Q_PROPERTY(int currentLine READ currentLine NOTIFY currentLineChanged)
     Q_PROPERTY(QVariantList lines READ lines NOTIFY linesChanged)
     Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
+    Q_PROPERTY(bool reading READ reading NOTIFY readingChanged)
 
 public:
     explicit Backend(const QString &libraryPath = {}, const QString &statePath = {}, QObject *parent = nullptr);
@@ -72,6 +74,8 @@ public:
     int currentLine() const { return m_currentLine; }
     QVariantList lines() const { return m_lines; }
     QString notice() const { return m_notice; }
+    bool reading() const { return m_voice.busy() || m_voice.speaking(); }
+    bool voiceReady() const { return m_voice.available(); }
 
     // Called with the command line's argument: a folder to read, or one song.
     void openPath(const QString &path);
@@ -86,6 +90,10 @@ public slots:
     Q_INVOKABLE void commitLine(int index, const QString &text, const QString &gloss);
     Q_INVOKABLE QString lineText(int index) const;
     Q_INVOKABLE QString lineGloss(int index) const;
+
+    // Read the current line in a local Japanese voice. If the song is playing
+    // it pauses first, and picks up where it left off when the line ends.
+    Q_INVOKABLE void speakCurrent();
 
     // Readings from the local engine: one line for the editor, or the whole
     // song at once. Lines that already carry {…} are left alone.
@@ -123,6 +131,7 @@ signals:
     void currentLineChanged();
     void linesChanged();
     void noticeChanged();
+    void readingChanged();
 
 private:
     void scan(const QString &select = QString());
@@ -137,6 +146,10 @@ private:
     void openByKey(const QString &key);
     void addAudioLink(const QUrl &url, const QString &title = {}, const QString &artist = {});
     const Track &current() const;
+    void resumeAfterReading();
+
+    Voice m_voice;
+    bool m_resumeAfterReading = false;
 
     QList<Track> m_songs;
     QVariantList m_tracks;
