@@ -11,6 +11,8 @@
   "The clipboard has no link in it.": "剪贴板里没有链接。",
   "Open the link on the clipboard.": "打开剪贴板里的链接。",
   "Light or dark.": "浅色 / 深色。",
+  "Read the folder again.": "重新读一遍目录。",
+  "No lyrics for this song yet. Put a .lrc with [mm:ss] lines beside it, then press R.": "这首歌还没有歌词。把带 [mm:ss] 时间行的同名 .lrc 放到它旁边，再按 R。",
   "Add readings to every line.": "给每一句自动标读音。",
   "Automatic readings": "自动注音",
   "Readings added to %1 lines.": "已给 %1 句标上读音。",

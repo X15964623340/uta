@@ -63,6 +63,7 @@ ApplicationWindow {
         { key: "Ctrl V", text: qsTr("Open the link on the clipboard.") },
         { key: "D", text: qsTr("Light or dark.") },
         { key: "A", text: qsTr("Add readings to every line.") },
+        { key: "R", text: qsTr("Read the folder again.") },
         { key: "?", text: qsTr("This list.") },
         { key: "Q", text: qsTr("Quit.") }
     ]
@@ -105,6 +106,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+V"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.pasteClipboard() }
     Shortcut { sequence: "D"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: theme.dark = !theme.dark }
     Shortcut { sequence: "A"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.annotateSong() }
+    Shortcut { sequence: "R"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.rescan() }
     Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: win.sheet = "help" }
     Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: Qt.quit() }
 
@@ -395,6 +397,20 @@ ApplicationWindow {
                 anchors.bottom: footer.top
                 clip: true
 
+
+                Text {
+                    visible: backend.lines.length === 0
+                    anchors.centerIn: parent
+                    width: Math.min(win.wide, parent.width - 80)
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    text: qsTr("No lyrics for this song yet. Put a .lrc with [mm:ss] lines beside it, then press R.")
+                    font.family: theme.sans
+                    font.pixelSize: Math.max(13, Math.round(15 * win.ui))
+                    lineHeight: 1.4
+                    color: theme.muted
+                    opacity: 0.8
+                }
 
                 Column {
                     id: ktv

@@ -93,6 +93,10 @@ public slots:
     Q_INVOKABLE QString annotateText(const QString &text) const;
     Q_INVOKABLE int annotateSong();
 
+    // Re-read the folder when a .lrc was edited in place; file watchers only
+    // see the directory change, not the text inside a file.
+    Q_INVOKABLE void rescan() { scan(); }
+
     // A web address for the audio, or for a .lrc, opens as one more song. When
     // the audio comes from a link, the lyrics are looked for beside it.
     Q_INVOKABLE bool openUrl(const QString &text);
