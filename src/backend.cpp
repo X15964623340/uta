@@ -813,10 +813,50 @@ void Backend::toggleLoop() {
     emit loopingChanged();
 }
 
+QString Backend::annotateText(const QString &text) const {
+    if (!m_annotator.available() || text.trimmed().isEmpty())
+        return text;
+    const QString annotated = m_annotator.annotate(text);
+    return annotated.isEmpty() ? text : annotated;
+}
+
+int Backend::annotateSong() {
+    if (!m_annotator.available()) {
+        setNotice(tr("No reading engine found. See the README for the local MeCab step."));
+        return 0;
+    }
+
+    int done = 0;
+    for (int i = 0; i < m_lyrics.size(); ++i) {
+        const QString raw = m_lyrics.at(i).text;
+        if (raw.contains('{'))
+            continue;
+        const QString annotated = m_annotator.annotate(raw);
+        if (annotated.isEmpty() || annotated == raw || !annotated.contains('{'))
+            continue;
+        const QString gloss = m_annotations.value(QString::number(i)).toMap().value("gloss").toString();
+        if (!m_store.save(m_lyricsIdentity, i, annotated, gloss)) {
+            setNotice(tr("The reading for that line could not be saved."));
+            break;
+        }
+        m_annotations.insert(QString::number(i), QVariantMap{{"text", annotated}, {"gloss", gloss}});
+        ++done;
+    }
+
+    if (done > 0) {
+        rebuild();
+        emit linesChanged();
+        setNotice(tr("Readings added to %1 lines.").arg(done));
+    } else {
+        setNotice(tr("Every line already has readings."));
+    }
+    return done;
+}
+
 void Backend::commitLine(int index, const QString &text, const QString &gloss) {
     if (index < 0 || index >= m_lyrics.size())
         return;
-    if (!m_store.save(current().lyricsPath, index, text, gloss)) {
+    if (!m_store.save(m_lyricsIdentity, index, text, gloss)) {
         setNotice(tr("The reading for that line could not be saved."));
         return;
     }

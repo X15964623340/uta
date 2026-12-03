@@ -1,0 +1,42 @@
+#!/bin/bash
+# Build MeCab and the IPA dictionary into ~/.local/share/uta/engine, without
+# root: makepkg builds the packages, we unpack them ourselves and write a
+# mecabrc that points at the dictionary beside the binary.
+set -euo pipefail
+
+root="${UTA_MECAB_ROOT:-$HOME/.local/share/uta/engine}"
+build="${XDG_CACHE_HOME:-$HOME/.cache}/uta-engine-build"
+
+for tool in git makepkg bsdtar; do
+    command -v "$tool" >/dev/null || { echo "missing $tool" >&2; exit 1; }
+done
+if [ -d "$root/bin" ] && [ -d "$root/dic/ipadic" ]; then
+    echo "engine already at $root"
+    exit 0
+fi
+
+rm -rf "$build"
+mkdir -p "$build"
+cd "$build"
+git clone --depth 1 https://aur.archlinux.org/mecab-git.git
+git clone --depth 1 https://aur.archlinux.org/mecab-ipadic.git
+
+echo "building mecab…"
+(cd mecab-git && makepkg -f --nodeps --noconfirm >/dev/null)
+mecab_dir="$build/mecab-git/pkg/mecab-git/usr"
+
+echo "building ipadic (a minute or two)…"
+sed -i "s|MECAB_DICT_INDEX=/usr/lib/mecab/mecab-dict-index|MECAB_DICT_INDEX=$mecab_dir/lib/mecab/mecab-dict-index|g" \
+    mecab-ipadic/PKGBUILD
+(cd mecab-ipadic && PATH="$mecab_dir/bin:$PATH" LD_LIBRARY_PATH="$mecab_dir/lib" \
+    makepkg -f --nodeps --noconfirm >/dev/null)
+
+rm -rf "$root"
+mkdir -p "$root/dic"
+cp -a "$mecab_dir"/. "$root"/
+cp -a "$build/mecab-ipadic/pkg/mecab-ipadic/usr/lib/mecab/dic/ipadic" "$root/dic/"
+mkdir -p "$root/etc"
+printf 'dicdir = %s/dic/ipadic\n' "$root" > "$root/etc/mecabrc"
+
+echo "installed $root"
+du -sh "$root"

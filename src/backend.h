@@ -10,6 +10,7 @@
 #include <QVariantMap>
 #include <QTimer>
 
+#include "annotate.h"
 #include "annotations.h"
 #include "lyrics.h"
 #include "song.h"
@@ -86,6 +87,12 @@ public slots:
     Q_INVOKABLE QString lineText(int index) const;
     Q_INVOKABLE QString lineGloss(int index) const;
 
+    // Readings from the local engine: one line for the editor, or the whole
+    // song at once. Lines that already carry {…} are left alone.
+    Q_INVOKABLE bool annotatorReady() const { return m_annotator.available(); }
+    Q_INVOKABLE QString annotateText(const QString &text) const;
+    Q_INVOKABLE int annotateSong();
+
     // A web address for the audio, or for a .lrc, opens as one more song. When
     // the audio comes from a link, the lyrics are looked for beside it.
     Q_INVOKABLE bool openUrl(const QString &text);
@@ -134,6 +141,7 @@ private:
     QList<LyricLine> m_lyrics;
     QVariantList m_lines;
     Annotations m_store;
+    Annotator m_annotator;
     QVariantMap m_annotations;
     bool m_looping = false;
     qint64 m_position = 0, m_duration = 0;

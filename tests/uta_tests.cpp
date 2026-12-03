@@ -5,6 +5,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "annotate.h"
 #include "annotations.h"
 #include "backend.h"
 #include "lyrics.h"
@@ -169,6 +170,27 @@ private slots:
         QCOMPARE(backend.currentLine(), 0);
         backend.stepLine(9);
         QCOMPARE(backend.currentLine(), 2);
+    }
+
+    void readingsSitAboveTheKanjiOnly()
+    {
+        QCOMPARE(Annotator::toHiragana(QStringLiteral("コトバ")), QStringLiteral("ことば"));
+        const QString chasen =
+            "言葉\tコトバ\t言葉\t名詞-一般\t\n"
+            "の\tノ\tの\t助詞-連体化\t\n"
+            "食べ\tタベ\t食べる\t動詞-自立\t一段\n"
+            "EOS\n";
+        QCOMPARE(Annotator::rubyFromChasen(chasen),
+                 QStringLiteral("{言葉|ことば}の{食|た}べ"));
+    }
+
+    void localEngineReadsALine()
+    {
+        Annotator annotator;
+        if (!annotator.available())
+            QSKIP("no MeCab engine on this machine");
+        QCOMPARE(annotator.annotate(QStringLiteral("言葉の意味")),
+                 QStringLiteral("{言葉|ことば}の{意味|いみ}"));
     }
 
     void shareTextKeepsOnlyTheLink()

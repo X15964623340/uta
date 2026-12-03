@@ -62,6 +62,7 @@ ApplicationWindow {
         { key: "Ctrl L", text: qsTr("Open an audio or .lrc link.") },
         { key: "Ctrl V", text: qsTr("Open the link on the clipboard.") },
         { key: "D", text: qsTr("Light or dark.") },
+        { key: "A", text: qsTr("Add readings to every line.") },
         { key: "?", text: qsTr("This list.") },
         { key: "Q", text: qsTr("Quit.") }
     ]
@@ -103,6 +104,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+L"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: win.openLink() }
     Shortcut { sequence: "Ctrl+V"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.pasteClipboard() }
     Shortcut { sequence: "D"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: theme.dark = !theme.dark }
+    Shortcut { sequence: "A"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.annotateSong() }
     Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: win.sheet = "help" }
     Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: Qt.quit() }
 
@@ -713,6 +715,22 @@ ApplicationWindow {
                 Row {
                     width: parent.width
                     spacing: 28
+
+                    Text {
+                        visible: backend.annotatorReady()
+                        text: qsTr("Automatic readings")
+                        font.family: theme.sans
+                        font.pixelSize: 13
+                        color: theme.accent
+                        opacity: autoHover.hovered ? 1 : 0.9
+                        HoverHandler { id: autoHover }
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -8
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: editTextArea.text = backend.annotateText(editTextArea.text)
+                        }
+                    }
 
                     Text {
                         text: qsTr("Save")

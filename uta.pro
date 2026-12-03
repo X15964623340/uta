@@ -5,6 +5,7 @@ TARGET = uta
 TEMPLATE = app
 
 HEADERS += \
+    src/annotate.h \
     src/annotations.h \
     src/backend.h \
     src/lyrics.h \
@@ -14,6 +15,7 @@ HEADERS += \
 
 SOURCES += \
     src/main.cpp \
+    src/annotate.cpp \
     src/annotations.cpp \
     src/backend.cpp \
     src/lyrics.cpp \
