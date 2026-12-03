@@ -1,0 +1,120 @@
+#pragma once
+
+#include <QList>
+#include <QMediaPlayer>
+#include <QObject>
+#include <QVariantList>
+#include <QVariantMap>
+#include <QTimer>
+
+#include "annotations.h"
+#include "lyrics.h"
+
+class QAudioOutput;
+class QFileSystemWatcher;
+class QTimer;
+
+// One song in the library: the lyrics it reads, and the audio it plays when
+// there is a file beside them.
+struct Track {
+    QString title;
+    QString artist;
+    QString lyricsPath;
+    QString audioPath;
+    bool demo = false;
+
+    bool hasAudio() const { return !audioPath.isEmpty(); }
+};
+
+// The app's one job: keep a song's lyrics in step with its music, one line at a
+// time, with readings the user adds themselves. Everything that touches the
+// disk, the audio device, or the annotations lives here; Main.qml only draws it.
+class Backend : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QVariantList tracks READ tracks NOTIFY tracksChanged)
+    Q_PROPERTY(int index READ index NOTIFY songChanged)
+    Q_PROPERTY(QString title READ title NOTIFY songChanged)
+    Q_PROPERTY(QString artist READ artist NOTIFY songChanged)
+    Q_PROPERTY(QString folder READ folder NOTIFY folderChanged)
+    Q_PROPERTY(bool hasAudio READ hasAudio NOTIFY songChanged)
+    Q_PROPERTY(bool playing READ playing NOTIFY playingChanged)
+    Q_PROPERTY(bool looping READ looping NOTIFY loopingChanged)
+    Q_PROPERTY(qint64 position READ position NOTIFY positionChanged)
+    Q_PROPERTY(qint64 duration READ duration NOTIFY durationChanged)
+    Q_PROPERTY(int currentLine READ currentLine NOTIFY currentLineChanged)
+    Q_PROPERTY(QVariantList lines READ lines NOTIFY linesChanged)
+    Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
+
+public:
+    explicit Backend(const QString &libraryPath = {}, const QString &statePath = {}, QObject *parent = nullptr);
+    ~Backend() override;
+
+    QVariantList tracks() const { return m_tracks; }
+    int index() const { return m_index; }
+    QString title() const { return m_title; }
+    QString artist() const { return m_artist; }
+    QString folder() const { return m_folder; }
+    bool hasAudio() const { return current().hasAudio(); }
+    bool playing() const { return m_player.playbackState() == QMediaPlayer::PlayingState; }
+    bool looping() const { return m_looping; }
+    qint64 position() const { return m_position; }
+    qint64 duration() const { return m_duration; }
+    int currentLine() const { return m_currentLine; }
+    QVariantList lines() const { return m_lines; }
+    QString notice() const { return m_notice; }
+
+    // Called with the command line's argument: a folder to read, or one song.
+    void openPath(const QString &path);
+
+public slots:
+    Q_INVOKABLE void loadSong(int index);
+    Q_INVOKABLE void playPause();
+    Q_INVOKABLE void goToLine(int index, bool play);
+    Q_INVOKABLE void stepLine(int delta);
+    Q_INVOKABLE void seekRatio(double ratio);
+    Q_INVOKABLE void toggleLoop();
+    Q_INVOKABLE void commitLine(int index, const QString &text, const QString &gloss);
+    Q_INVOKABLE QString lineText(int index) const;
+    Q_INVOKABLE QString lineGloss(int index) const;
+
+signals:
+    void tracksChanged();
+    void songChanged();
+    void folderChanged();
+    void playingChanged();
+    void loopingChanged();
+    void positionChanged();
+    void durationChanged();
+    void currentLineChanged();
+    void linesChanged();
+    void noticeChanged();
+
+private:
+    void scan(const QString &select = QString());
+    void load(int index);
+    void rebuild();
+    void tick();
+    void setNotice(const QString &notice);
+    const Track &current() const;
+
+    QList<Track> m_songs;
+    QVariantList m_tracks;
+    int m_index = -1;
+    QString m_title, m_artist, m_folder, m_notice;
+    QList<LyricLine> m_lyrics;
+    QVariantList m_lines;
+    Annotations m_store;
+    QVariantMap m_annotations;
+    bool m_looping = false;
+    qint64 m_position = 0, m_duration = 0;
+    // A seek asked for before the media finished loading is held until it does,
+    // otherwise the player drops it on play.
+    qint64 m_pendingPosition = -1;
+    int m_currentLine = -1;
+
+    QMediaPlayer m_player;
+    QAudioOutput *m_audio = nullptr;
+    QTimer m_tick;
+    QFileSystemWatcher *m_watcher = nullptr;
+    QTimer m_rescan;
+};

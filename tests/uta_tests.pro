@@ -1,0 +1,17 @@
+QT += core gui quick quickcontrols2 multimedia testlib
+CONFIG += c++17 testcase
+TARGET = uta_tests
+TEMPLATE = app
+
+INCLUDEPATH += ../src
+
+HEADERS += ../src/backend.h ../src/lyrics.h ../src/annotations.h ../src/theme.h ../src/translator.h
+
+SOURCES += uta_tests.cpp \
+    ../src/backend.cpp \
+    ../src/lyrics.cpp \
+    ../src/annotations.cpp \
+    ../src/theme.cpp \
+    ../src/translator.cpp
+
+RESOURCES += ../src/resources.qrc

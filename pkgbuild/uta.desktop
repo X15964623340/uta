@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Uta
+Name[zh_CN]=歌
+Comment=Listen to a Japanese song, one line at a time
+Comment[zh_CN]=一句一句地听日文歌
+Exec=uta %f
+Icon=uta
+Terminal=false
+Categories=AudioVideo;Audio;
+StartupWMClass=uta

@@ -1,0 +1,10 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="Main.qml">Main.qml</file>
+        <file alias="LyricLineItem.qml">LyricLineItem.qml</file>
+        <file alias="i18n/en.json">i18n/en.json</file>
+        <file alias="i18n/zh-CN.json">i18n/zh-CN.json</file>
+        <file alias="demo/demo.lrc">demo/demo.lrc</file>
+        <file alias="demo/annotations.json">demo/annotations.json</file>
+    </qresource>
+</RCC>

@@ -1,0 +1,688 @@
+import QtQuick
+import QtQuick.Controls
+
+// The window: a rail of songs, and a page of lyrics that stays in step with the
+// music. Layout and keys only; the state lives in Backend.
+ApplicationWindow {
+    id: win
+    width: 1060
+    height: 720
+    minimumWidth: 860
+    minimumHeight: 540
+    visible: true
+    title: "Uta"
+    color: theme.canvas
+
+    property string sheet: ""      // "", "help", "edit"
+    property int editing: 0
+
+    property var helpRows: [
+        { key: "Space", text: qsTr("Play or pause. With no audio, the next line.") },
+        { key: "← →", text: qsTr("Previous or next line.") },
+        { key: "↑ ↓", text: qsTr("Previous or next song.") },
+        { key: "L", text: qsTr("Repeat the current line.") },
+        { key: "E", text: qsTr("Write the reading for this line.") },
+        { key: "?", text: qsTr("This list.") },
+        { key: "Q", text: qsTr("Quit.") }
+    ]
+
+    function two(value) { return (value < 10 ? "0" : "") + value }
+    function clock(ms) {
+        var seconds = Math.max(0, Math.round(ms / 1000))
+        return two(Math.floor(seconds / 60)) + ":" + two(seconds % 60)
+    }
+
+    function openEditor() {
+        editing = backend.currentLine < 0 ? 0 : backend.currentLine
+        editTextArea.text = backend.lineText(editing)
+        glossArea.text = backend.lineGloss(editing)
+        sheet = "edit"
+    }
+
+    function closeSheet() { sheet = "" }
+
+    Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.playPause() }
+    Shortcut { sequence: "Left"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.stepLine(-1) }
+    Shortcut { sequence: "Right"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.stepLine(1) }
+    Shortcut { sequence: "Up"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.loadSong(backend.index - 1) }
+    Shortcut { sequence: "Down"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.loadSong(backend.index + 1) }
+    Shortcut { sequence: "L"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.toggleLoop() }
+    Shortcut { sequence: "E"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: win.openEditor() }
+    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: win.sheet = "help" }
+    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: Qt.quit() }
+
+    onSheetChanged: if (sheet === "edit") Qt.callLater(function() { editTextArea.forceActiveFocus() })
+
+    Row {
+        anchors.fill: parent
+
+        // Songs
+        Rectangle {
+            id: rail
+            width: 272
+            height: parent.height
+            color: theme.rail
+
+            Column {
+                x: 24
+                y: 28
+                spacing: 2
+
+                Text {
+                    text: "歌"
+                    font.family: theme.serif
+                    font.pixelSize: 27
+                    color: theme.ink
+                }
+                Text {
+                    text: "UTA"
+                    font.family: theme.mono
+                    font.pixelSize: 9
+                    font.letterSpacing: 2.4
+                    color: theme.faint
+                }
+            }
+
+            Text {
+                x: 25
+                y: 80
+                width: 220
+                text: qsTr("A song, one line at a time")
+                font.family: theme.sans
+                font.pixelSize: 11
+                color: theme.muted
+                opacity: 0.85
+                wrapMode: Text.Wrap
+                lineHeight: 1.25
+            }
+
+            ListView {
+                id: trackList
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.topMargin: 120
+                anchors.bottom: railFooter.top
+                clip: true
+                model: backend.tracks
+                spacing: 2
+
+                delegate: Item {
+                    width: ListView.view.width
+                    height: 58
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: backend.index === index ? theme.canvas
+                             : hover.hovered ? Qt.rgba(0, 0, 0, 0.028) : "transparent"
+                    }
+                    Rectangle {
+                        width: 2
+                        height: parent.height
+                        color: theme.accent
+                        opacity: backend.index === index ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 200 } }
+                    }
+
+                    Column {
+                        x: 24
+                        width: parent.width - 44
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 3
+
+                        Text {
+                            width: parent.width
+                            text: modelData.title
+                            elide: Text.ElideRight
+                            font.family: theme.sans
+                            font.pixelSize: 14
+                            color: theme.ink
+                            opacity: backend.index === index ? 1 : 0.7
+                        }
+                        Text {
+                            width: parent.width
+                            text: modelData.artist.length > 0 ? modelData.artist
+                                  : modelData.hasAudio ? "" : qsTr("reading only")
+                            elide: Text.ElideRight
+                            font.family: theme.sans
+                            font.pixelSize: 11
+                            color: theme.muted
+                            opacity: backend.index === index ? 0.9 : 0.6
+                        }
+                    }
+
+                    HoverHandler { id: hover }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: backend.loadSong(index)
+                    }
+                }
+            }
+
+            Item {
+                id: railFooter
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 92
+
+                Rectangle {
+                    x: 24
+                    width: parent.width - 48
+                    height: 1
+                    color: theme.hairline
+                }
+                Text {
+                    x: 24
+                    y: 16
+                    width: parent.width - 48
+                    text: backend.folder
+                    elide: Text.ElideMiddle
+                    font.family: theme.mono
+                    font.pixelSize: 10
+                    color: theme.faint
+                }
+                Text {
+                    x: 24
+                    y: 38
+                    width: parent.width - 48
+                    text: qsTr("Drop a .lrc or a song here")
+                    font.family: theme.sans
+                    font.pixelSize: 11
+                    color: theme.muted
+                    opacity: 0.8
+                }
+            }
+        }
+
+        Rectangle {
+            width: 1
+            height: parent.height
+            color: theme.hairline
+        }
+
+        // Lyrics
+        Item {
+            id: stage
+            width: parent.width - rail.width - 1
+            height: parent.height
+
+            function follow() {
+                // Before the first layout pass the viewport has no height yet,
+                // and scrolling then lands at the bottom of the song.
+                if (flick.height < 80)
+                    return
+                var index = backend.currentLine
+                var lines = lyricsColumn.children
+                if (index < 0 || index >= lines.length)
+                    return
+                var item = lines[index]
+                var target = lyricsColumn.y + item.y + item.height * 0.42 - flick.height * 0.4
+                target = Math.max(0, Math.min(target, Math.max(0, flick.contentHeight - flick.height)))
+                followAnimation.to = target
+                followAnimation.start()
+            }
+
+            // A page, not a wall: the lyrics keep a readable measure and sit
+            // in the middle of a wide, tiled window.
+            readonly property int measure: Math.min(width - 96, 820)
+
+            Item {
+                id: header
+                width: parent.width
+                height: headerColumn.height + 56
+
+                Column {
+                    id: headerColumn
+                    x: (parent.width - width) / 2
+                    y: 30
+                    width: stage.measure
+                    spacing: 7
+
+                    Text {
+                        width: parent.width
+                        text: backend.title
+                        elide: Text.ElideRight
+                        font.family: theme.serif
+                        font.pixelSize: 33
+                        color: theme.ink
+                    }
+                    Text {
+                        width: parent.width
+                        visible: backend.artist.length > 0
+                        text: backend.artist
+                        elide: Text.ElideRight
+                        font.family: theme.sans
+                        font.pixelSize: 12
+                        font.letterSpacing: 0.8
+                        color: theme.muted
+                        opacity: 0.9
+                    }
+                    Text {
+                        width: parent.width
+                        visible: !backend.hasAudio
+                        text: backend.notice.length > 0 ? backend.notice
+                              : qsTr("No audio for this song — Space reads the next line.")
+                        font.family: theme.sans
+                        font.pixelSize: 11
+                        color: backend.notice.length > 0 ? theme.accent : theme.muted
+                        opacity: backend.notice.length > 0 ? 0.95 : 0.7
+                        wrapMode: Text.Wrap
+                        lineHeight: 1.2
+                    }
+                    Text {
+                        width: parent.width
+                        visible: backend.hasAudio && backend.notice.length > 0
+                        text: backend.notice
+                        font.family: theme.sans
+                        font.pixelSize: 11
+                        color: theme.accent
+                        wrapMode: Text.Wrap
+                        lineHeight: 1.2
+                    }
+                }
+
+                Text {
+                    anchors.right: headerColumn.right
+                    y: 40
+                    text: backend.hasAudio
+                          ? win.clock(backend.position) + " / " + win.clock(backend.duration)
+                          : qsTr("%1 of %2").arg(backend.currentLine + 1).arg(backend.lines.length)
+                    font.family: theme.mono
+                    font.pixelSize: 11
+                    color: theme.faint
+                }
+            }
+
+            Flickable {
+                id: flick
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: header.bottom
+                anchors.bottom: footer.top
+                clip: true
+                contentWidth: width
+                contentHeight: lyricsHolder.height
+                boundsBehavior: Flickable.StopAtBounds
+
+                NumberAnimation {
+                    id: followAnimation
+                    target: flick
+                    property: "contentY"
+                    duration: 420
+                    easing.type: Easing.OutCubic
+                }
+
+                Item {
+                    id: lyricsHolder
+                    width: flick.width
+                    height: lyricsColumn.height + 120
+
+                    Column {
+                        id: lyricsColumn
+                        x: (flick.width - width) / 2
+                        y: 40
+                        width: stage.measure
+                        spacing: 12
+
+                        Repeater {
+                            model: backend.lines
+
+                            delegate: LyricLineItem {
+                                width: lyricsColumn.width
+                                number: index
+                                line: modelData
+                                current: index === backend.currentLine
+                                past: index < backend.currentLine
+                            }
+                        }
+                    }
+                }
+
+                onHeightChanged: stage.follow()
+            }
+
+            // The lyrics fade out at both ends instead of being sliced off at
+            // the viewport's edge.
+            Rectangle {
+                anchors.left: flick.left
+                anchors.right: flick.right
+                anchors.top: flick.top
+                height: 34
+                enabled: false
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: theme.canvas }
+                    GradientStop { position: 1.0; color: "transparent" }
+                }
+            }
+            Rectangle {
+                anchors.left: flick.left
+                anchors.right: flick.right
+                anchors.bottom: flick.bottom
+                height: 46
+                enabled: false
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: "transparent" }
+                    GradientStop { position: 1.0; color: theme.canvas }
+                }
+            }
+
+            Item {
+                id: footer
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 96
+
+                Rectangle {
+                    width: parent.width
+                    height: 1
+                    color: theme.hairline
+                }
+                Rectangle {
+                    width: backend.duration > 0
+                           ? parent.width * Math.min(1, backend.position / backend.duration) : 0
+                    height: 1
+                    color: theme.accent
+                }
+
+                // The line above the controls seeks through the song.
+                MouseArea {
+                    y: 0
+                    width: parent.width
+                    height: 14
+                    enabled: backend.hasAudio && backend.duration > 0
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: (mouse) => backend.seekRatio(mouse.x / width)
+                }
+
+            Row {
+                    x: (parent.width - stage.measure) / 2
+                    y: 24
+                    spacing: 32
+
+                    Text {
+                        text: backend.playing ? qsTr("Pause") : qsTr("Play")
+                        font.family: theme.sans
+                        font.pixelSize: 13
+                        font.letterSpacing: 0.4
+                        color: theme.ink
+                        opacity: playHover.hovered ? 1 : 0.86
+
+                        Rectangle {
+                            y: parent.height + 4
+                            width: parent.width
+                            height: 1
+                            color: theme.accent
+                            opacity: playHover.hovered ? 1 : 0
+                        }
+                        HoverHandler { id: playHover }
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -8
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: backend.playPause()
+                        }
+                    }
+
+                    Text {
+                        text: qsTr("Repeat line")
+                        font.family: theme.sans
+                        font.pixelSize: 13
+                        color: backend.looping ? theme.accent : theme.muted
+                        opacity: loopHover.hovered || backend.looping ? 1 : 0.75
+
+                        HoverHandler { id: loopHover }
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -8
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: backend.toggleLoop()
+                        }
+                    }
+                }
+
+                Text {
+                    x: (parent.width - stage.measure) / 2
+                    y: 62
+                    width: stage.measure
+                    elide: Text.ElideRight
+                    text: qsTr("Space · ← → line · L repeat · E reading · ? keys")
+                    font.family: theme.mono
+                    font.pixelSize: 10
+                    color: theme.faint
+                }
+            }
+        }
+    }
+
+    // Keys
+    Item {
+        id: helpLayer
+        anchors.fill: parent
+        z: 10
+        visible: win.sheet === "help"
+        focus: visible
+
+        Keys.onEscapePressed: win.closeSheet()
+
+        Rectangle {
+            anchors.fill: parent
+            color: theme.ink
+            opacity: 0.06
+            MouseArea { anchors.fill: parent; onClicked: win.closeSheet() }
+        }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: 620
+            height: helpColumn.height + 64
+            color: theme.surface
+            border.width: 1
+            border.color: theme.hairline
+            radius: theme.radius
+
+            MouseArea { anchors.fill: parent }
+
+            Column {
+                id: helpColumn
+                x: 34
+                y: 30
+                width: parent.width - 68
+                spacing: 14
+
+                Text {
+                    text: qsTr("Keys")
+                    font.family: theme.serif
+                    font.pixelSize: 20
+                    color: theme.ink
+                }
+
+                Repeater {
+                    model: win.helpRows
+                    delegate: Item {
+                        width: helpColumn.width
+                        height: Math.max(rowText.implicitHeight, 18)
+
+                        Text {
+                            width: 108
+                            text: modelData.key
+                            font.family: theme.mono
+                            font.pixelSize: 11
+                            color: theme.accent
+                        }
+                        Text {
+                            id: rowText
+                            x: 120
+                            width: parent.width - 120
+                            text: modelData.text
+                            font.family: theme.sans
+                            font.pixelSize: 13
+                            color: theme.ink
+                            opacity: 0.75
+                            wrapMode: Text.Wrap
+                            lineHeight: 1.2
+                        }
+                    }
+                }
+
+                Text {
+                    text: qsTr("? or Esc closes this")
+                    font.family: theme.mono
+                    font.pixelSize: 10
+                    color: theme.faint
+                }
+            }
+        }
+    }
+
+    // Reading and meaning for one line
+    Item {
+        id: editLayer
+        anchors.fill: parent
+        z: 11
+        visible: win.sheet === "edit"
+        focus: visible
+
+        Keys.onEscapePressed: win.closeSheet()
+
+        Rectangle {
+            anchors.fill: parent
+            color: theme.ink
+            opacity: 0.06
+            MouseArea { anchors.fill: parent; onClicked: win.closeSheet() }
+        }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: 660
+            height: editColumn.height + 56
+            color: theme.surface
+            border.width: 1
+            border.color: theme.hairline
+            radius: theme.radius
+
+            MouseArea { anchors.fill: parent }
+
+            Column {
+                id: editColumn
+                x: 34
+                y: 28
+                width: parent.width - 68
+                spacing: 14
+
+                Text {
+                    text: qsTr("Reading for line %1").arg(win.editing + 1)
+                    font.family: theme.serif
+                    font.pixelSize: 19
+                    color: theme.ink
+                }
+
+                Text {
+                    width: parent.width
+                    text: qsTr("Put the reading right after the word: {漢字|かんじ}. The .lrc file itself is never changed.")
+                    font.family: theme.sans
+                    font.pixelSize: 11
+                    color: theme.muted
+                    wrapMode: Text.Wrap
+                    lineHeight: 1.25
+                }
+
+                TextArea {
+                    id: editTextArea
+                    width: parent.width
+                    height: 186
+                    color: theme.ink
+                    placeholderText: qsTr("{僕|ぼく}は {歌|うた}を 聴く")
+                    placeholderTextColor: theme.faint
+                    font.family: theme.serif
+                    font.pixelSize: 20
+                    wrapMode: TextArea.Wrap
+                    padding: 14
+                    selectByMouse: true
+                    background: Rectangle {
+                        color: theme.canvas
+                        border.width: 1
+                        border.color: theme.hairline
+                        radius: theme.radius
+                    }
+                }
+
+                TextArea {
+                    id: glossArea
+                    width: parent.width
+                    height: 76
+                    color: theme.ink
+                    placeholderText: qsTr("What it means, in your own words")
+                    placeholderTextColor: theme.faint
+                    font.family: theme.sans
+                    font.pixelSize: 13
+                    wrapMode: TextArea.Wrap
+                    padding: 12
+                    selectByMouse: true
+                    background: Rectangle {
+                        color: theme.canvas
+                        border.width: 1
+                        border.color: theme.hairline
+                        radius: theme.radius
+                    }
+                }
+
+                Row {
+                    width: parent.width
+                    spacing: 28
+
+                    Text {
+                        text: qsTr("Save")
+                        font.family: theme.sans
+                        font.pixelSize: 13
+                        color: theme.accent
+                        opacity: saveHover.hovered ? 1 : 0.9
+                        HoverHandler { id: saveHover }
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -8
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                backend.commitLine(win.editing, editTextArea.text, glossArea.text)
+                                win.closeSheet()
+                            }
+                        }
+                    }
+                    Text {
+                        text: qsTr("Cancel")
+                        font.family: theme.sans
+                        font.pixelSize: 13
+                        color: theme.muted
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -8
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: win.closeSheet()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    DropArea {
+        anchors.fill: parent
+        z: 20
+        onDropped: (drop) => {
+            if (!drop.hasUrls || drop.urls.length === 0)
+                return
+            var path = decodeURIComponent(drop.urls[0].toString().replace(/^file:\/\//, ""))
+            backend.openPath(path)
+            drop.accept()
+        }
+    }
+
+    Connections {
+        target: backend
+        function onCurrentLineChanged() { stage.follow() }
+        function onLinesChanged() { Qt.callLater(stage.follow) }
+        function onSongChanged() { flick.contentY = 0; Qt.callLater(stage.follow) }
+    }
+}

@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+
+# The same package as bin/install, unpacked into ~/.local instead of /usr, for
+# machines where pacman cannot be run as root. The launcher reads
+# ~/.local/share/applications too, so the app still shows up there.
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+"$ROOT/bin/build"
+
+cd "$ROOT/pkgbuild"
+makepkg -f --noconfirm
+
+PACKAGE="$(ls -t uta-*.pkg.tar.zst | grep -v -- '-debug-' | head -1)"
+PREFIX="${PREFIX:-$HOME/.local}"
+mkdir -p "$PREFIX"
+bsdtar -xf "$PACKAGE" -C "$PREFIX" --strip-components=1
+
+echo "Installed into $PREFIX: $(command -v uta || echo "$PREFIX/bin/uta")"
