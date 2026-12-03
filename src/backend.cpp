@@ -63,15 +63,40 @@ QString pageTitleOf(const QString &html) {
     return {};
 }
 
-// "夜の歌 - 中島みゆき - 网易云音乐" names the song in its first part.
-QString leadTitle(QString title) {
+// Page titles read "song - artist - single - 网易云音乐", in some order and
+// with a site name at the end. Take the first two parts that are names.
+struct PageName {
+    QString title;
+    QString artist;
+};
+
+bool isSiteWord(const QString &word) {
+    static const QStringList kWords{"网易云音乐", "網易雲音樂", "QQ音乐", "QQ音樂", "哔哩哔哩",
+                                    "YouTube", "Spotify", "单曲", "單曲", "歌曲", "MV",
+                                    "官方", "Official"};
+    for (const auto &known : kWords)
+        if (word.compare(known, Qt::CaseInsensitive) == 0)
+            return true;
+    return false;
+}
+
+PageName pageNameOf(const QString &raw) {
     static const QRegularExpression kSeparators(R"(\s[-–—]\s|\s[|｜]\s|[｜|])");
-    const auto match = kSeparators.match(title);
-    if (match.hasMatch())
-        title = title.left(match.capturedStart()).trimmed();
-    static const QRegularExpression kSite(R"(\s*(网易云音乐|QQ音乐|哔哩哔哩|YouTube|Spotify)$)",
-                                          QRegularExpression::CaseInsensitiveOption);
-    title.remove(kSite);
+    QStringList parts = raw.split(kSeparators);
+    while (parts.size() > 1 && isSiteWord(parts.last().trimmed()))
+        parts.removeLast();
+    PageName name;
+    name.title = parts.value(0).trimmed();
+    if (parts.size() > 1 && !isSiteWord(parts.at(1).trimmed()))
+        name.artist = parts.at(1).trimmed();
+    return name;
+}
+
+// "願い～あの頃のキミへ～（祈愿～致那时候的你～）" is one song, and the
+// parenthetical is a translation, not part of the name.
+QString withoutAlias(QString title) {
+    static const QRegularExpression kAlias(R"(\s*[（(][^）)]*[）)]\s*$)");
+    title.remove(kAlias);
     return title.trimmed();
 }
 
@@ -483,18 +508,23 @@ void Backend::addAudioLink(const QUrl &url) {
 }
 
 int Backend::localMatch(const QString &pageTitle) const {
-    const QString wanted = plain(leadTitle(pageTitle));
-    if (wanted.size() < 2)
+    const PageName name = pageNameOf(pageTitle);
+    const QString full = plain(name.title);
+    const QString bare = plain(withoutAlias(name.title));
+    if (full.size() < 2)
         return -1;
+
     int loose = -1;
     for (int i = 0; i < m_songs.size(); ++i) {
         const Track &song = m_songs.at(i);
         if (song.lyricsPath.isEmpty() || !song.hasAudio())
             continue;
         const QString have = plain(song.title);
-        if (have == wanted)
+        if (have == full || (!bare.isEmpty() && have == bare))
             return i;
-        if (loose < 0 && have.size() >= 3 && (have.contains(wanted) || wanted.contains(have)))
+        if (loose < 0 && have.size() >= 3
+            && (have.contains(full) || full.contains(have)
+                || (!bare.isEmpty() && (have.contains(bare) || bare.contains(have)))))
             loose = i;
     }
     return loose;
@@ -535,8 +565,8 @@ void Backend::fetchPage(const QUrl &url) {
         // with their owners.
         const QString html = QString::fromUtf8(reply->readAll().left(300000));
         const QString raw = pageTitleOf(html);
-        const QString title = leadTitle(raw);
-        if (title.isEmpty()) {
+        const PageName name = pageNameOf(raw);
+        if (name.title.isEmpty()) {
             setNotice(tr("That link did not name a song."));
             return;
         }
@@ -547,8 +577,12 @@ void Backend::fetchPage(const QUrl &url) {
             setNotice(tr("This is a page link — \"%1\" is in your folder, so it is playing.").arg(m_title));
             return;
         }
-        setNotice(tr("That is a page, not an audio link. \"%1\" is not in %2 yet.")
-                      .arg(title, m_folder));
+        if (name.artist.isEmpty())
+            setNotice(tr("That is a page, not an audio link. \"%1\" is not in %2 yet.")
+                          .arg(name.title, m_folder));
+        else
+            setNotice(tr("That is a page, not an audio link. \"%1\" by %2 is not in %3 yet.")
+                          .arg(name.title, name.artist, m_folder));
     });
 }
 
