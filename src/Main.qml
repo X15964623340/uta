@@ -19,8 +19,12 @@ ApplicationWindow {
     // The page scales with the window, but never past the point where the
     // longest line would wrap.
     readonly property real ui: Math.max(0.72, Math.min(1.35, Math.min(width / 1060, height / 720)))
+    // A tall, narrow window folds the song list away and gives the page the
+    // whole width; the header then carries a one-line song switcher.
+    readonly property bool compact: height > width * 1.05
     readonly property int railWidth: Math.round(272 * Math.max(0.76, Math.min(1.12, ui)))
-    readonly property real stageWidth: width - railWidth - 1
+    readonly property int railNow: compact ? 0 : railWidth
+    readonly property real stageWidth: width - railNow - (compact ? 0 : 1)
     // Header and footer keep a comfortable measure; the lyric pair takes only
     // the width its longest line needs, so it stays centred on the page.
     readonly property int wide: Math.min(Math.round(stageWidth - 96 * ui), Math.round(860 * Math.min(1.4, Math.max(1, ui))))
@@ -108,8 +112,9 @@ ApplicationWindow {
         // Songs
         Rectangle {
             id: rail
-            width: win.railWidth
+            width: win.railNow
             height: parent.height
+            visible: !win.compact
             color: theme.rail
 
             Column {
@@ -247,7 +252,7 @@ ApplicationWindow {
         }
 
         Rectangle {
-            width: 1
+            width: win.compact ? 0 : 1
             height: parent.height
             color: theme.hairline
         }
@@ -292,6 +297,47 @@ ApplicationWindow {
                         color: theme.muted
                         opacity: 0.9
                     }
+                    Row {
+                        visible: win.compact
+                        spacing: Math.round(20 * win.ui)
+                        height: Math.round(20 * win.ui)
+
+                        Text {
+                            text: "‹ " + qsTr("Previous song")
+                            font.family: theme.sans
+                            font.pixelSize: Math.max(11, Math.round(12 * win.ui))
+                            color: theme.muted
+                            opacity: prevHover.hovered ? 1 : 0.8
+                            HoverHandler { id: prevHover }
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -6
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: backend.loadSong(backend.index - 1)
+                            }
+                        }
+                        Text {
+                            text: qsTr("%1 of %2 songs").arg(backend.index + 1).arg(backend.tracks.length)
+                            font.family: theme.mono
+                            font.pixelSize: 11
+                            color: theme.faint
+                        }
+                        Text {
+                            text: qsTr("Next song") + " ›"
+                            font.family: theme.sans
+                            font.pixelSize: Math.max(11, Math.round(12 * win.ui))
+                            color: theme.muted
+                            opacity: nextHover.hovered ? 1 : 0.8
+                            HoverHandler { id: nextHover }
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -6
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: backend.loadSong(backend.index + 1)
+                            }
+                        }
+                    }
+
                     Text {
                         width: parent.width
                         visible: !backend.hasAudio
@@ -428,7 +474,8 @@ ApplicationWindow {
                     spacing: 32
 
                     Text {
-                        text: backend.playing ? qsTr("Pause") : qsTr("Play")
+                        text: !backend.hasAudio ? qsTr("Next line")
+                              : backend.playing ? qsTr("Pause") : qsTr("Play")
                         font.family: theme.sans
                         font.pixelSize: 13
                         font.letterSpacing: 0.4
@@ -452,6 +499,7 @@ ApplicationWindow {
                     }
 
                     Text {
+                        visible: backend.hasAudio
                         text: qsTr("Repeat line")
                         font.family: theme.sans
                         font.pixelSize: 13

@@ -32,7 +32,7 @@ struct Track {
 
     bool builtin() const { return !builtinId.isEmpty(); }
     bool remote() const { return remoteAudio.isValid() || remoteLyrics.isValid(); }
-    bool hasAudio() const { return !audioPath.isEmpty() || builtin() || remoteAudio.isValid(); }
+    bool hasAudio() const { return !audioPath.isEmpty() || remoteAudio.isValid(); }
 };
 
 // The app's one job: keep a song's lyrics in step with its music, one line at a
@@ -117,7 +117,6 @@ private:
     QVariantList m_tracks;
     int m_index = -1;
     QString m_title, m_artist, m_folder, m_notice;
-    QString m_audioCache;
     QList<LyricLine> m_lyrics;
     QVariantList m_lines;
     Annotations m_store;

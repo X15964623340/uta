@@ -84,10 +84,6 @@ Backend::Backend(const QString &libraryPath, const QString &statePath, QObject *
     m_rescan.setInterval(350);
     connect(&m_rescan, &QTimer::timeout, this, [this] { scan(); });
 
-    m_audioCache = statePath.isEmpty()
-                       ? QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/uta/audio"
-                       : statePath + "/audio";
-
     m_folder = libraryPath.isEmpty()
                    ? QStandardPaths::writableLocation(QStandardPaths::MusicLocation)
                    : libraryPath;
@@ -204,25 +200,18 @@ void Backend::load(int index) {
 
     QString identity;
     if (song.builtin()) {
-        // The built-in song carries its own timing: the same schedule draws the
-        // lyrics and renders the backing track, so they cannot drift apart.
+        // Built-in songs are reading pages: no audio, no timeline. Space and
+        // the arrow keys walk the lines instead.
         const auto built = Songs::load(song.builtinId);
         m_title = built.title;
         m_artist = built.artist;
-        const auto schedule = Synth::schedule(built);
-        const auto times = Synth::millisecondTimes(schedule);
         for (int i = 0; i < built.texts.size(); ++i) {
-            m_lyrics.append(LyricLine{times.value(i), built.texts.at(i)});
+            m_lyrics.append(LyricLine{i * 1000, built.texts.at(i)});
             const QString gloss = built.glosses.value(i);
             if (!gloss.isEmpty())
                 m_annotations.insert(QString::number(i), QVariantMap{{"text", QString()}, {"gloss", gloss}});
         }
         setNotice("");
-        const QString wav = Synth::ensureWav(built, m_audioCache);
-        if (wav.isEmpty())
-            setNotice(tr("The backing track for this song could not be written to the cache."));
-        else
-            m_player.setSource(QUrl::fromLocalFile(wav));
         identity = keyOf(song);
     } else if (song.remote()) {
         m_title = song.title;

@@ -117,51 +117,6 @@ private slots:
             for (const auto &gloss : built.glosses)
                 QVERIFY(!gloss.trimmed().isEmpty());
         }
-        QCOMPARE(Songs::morae("{窓|まど}の{外|そと}は"), 6);
-        QCOMPARE(Songs::morae("ただ 歌おう"), 5);
-    }
-
-    void synthKeepsTheLyricsAndTheAudioOnOneClock()
-    {
-        const auto built = Songs::load("hajimete");
-        const auto schedule = Synth::schedule(built);
-        QCOMPARE(int(schedule.size()), built.texts.size());
-        QVERIFY(schedule.total > 0);
-        for (int i = 1; i < int(schedule.size()); ++i) {
-            QVERIFY(schedule.starts.at(i) > schedule.starts.at(i - 1));
-            QVERIFY(schedule.lengths.at(i - 1) > 0);
-        }
-        // Every line has room to be sung before the next one starts.
-        for (int i = 0; i < int(schedule.size()) - 1; ++i)
-            QVERIFY(schedule.starts.at(i) + schedule.lengths.at(i) <= schedule.starts.at(i + 1));
-
-        const auto times = Synth::millisecondTimes(schedule);
-        QCOMPARE(int(times.size()), built.texts.size());
-        QVERIFY(times.at(0) > 0);
-        QVERIFY(times.at(times.size() - 1) * 44100 / 1000 < schedule.total);
-    }
-
-    void synthWritesAPlayableWavOnce()
-    {
-        QTemporaryDir dir;
-        const auto built = Songs::load("amenoato");
-        const auto schedule = Synth::schedule(built);
-        const QString wav = Synth::ensureWav(built, dir.path() + "/audio");
-        QVERIFY(!wav.isEmpty());
-        QVERIFY(QFileInfo::exists(wav));
-
-        QFile file(wav);
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        const QByteArray head = file.read(44);
-        QCOMPARE(head.size(), 44);
-        QCOMPARE(head.left(4), QByteArray("RIFF"));
-        QCOMPARE(head.mid(8, 4), QByteArray("WAVE"));
-        QCOMPARE(head.mid(36, 4), QByteArray("data"));
-        QCOMPARE(head.mid(20, 2), QByteArray::fromHex("0100"));  // PCM
-        QCOMPARE(head.mid(22, 2), QByteArray::fromHex("0100"));  // mono
-        QCOMPARE(head.mid(24, 4), QByteArray::fromHex("44ac0000"));  // 44100
-        QCOMPARE(head.mid(34, 2), QByteArray::fromHex("1000"));  // 16-bit
-        QCOMPARE(file.size(), 44 + schedule.total * 2);
     }
 
     void backendStartsWithTheSongsItShips()
@@ -169,7 +124,7 @@ private slots:
         QTemporaryDir library, state;
         Backend backend(library.path(), state.path());
         QCOMPARE(backend.tracks().size(), int(Songs::all().size()));
-        QVERIFY(backend.hasAudio());
+        QVERIFY(!backend.hasAudio());
         QVERIFY(!backend.lines().isEmpty());
         // A reading and a meaning come with the song, ready to read along.
         const auto runs = backend.lines().at(0).toMap().value("runs").toList();
@@ -177,9 +132,8 @@ private slots:
         QCOMPARE(runs.at(0).toMap().value("reading").toString(), QString("まど"));
         QVERIFY(!backend.lines().at(0).toMap().value("gloss").toString().isEmpty());
 
-        const QString wav = state.path() + "/audio/hajimete-v2.wav";
-        QVERIFY(QFileInfo::exists(wav));
-        QVERIFY(QFileInfo(wav).size() > 44);
+        // Nothing is rendered or cached: the app makes no sound of its own.
+        QVERIFY(!QFileInfo(state.path() + "/audio").exists());
     }
 
     void backendSavesAReadingWithoutTouchingTheLyrics()

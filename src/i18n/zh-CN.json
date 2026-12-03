@@ -36,6 +36,10 @@
   "Fetching the lyrics…": "正在取歌词…",
   "This link brought only audio — press E to write the words yourself.": "这个链接只有音频，按 E 自己写词。",
   "The lyrics did not arrive: %1": "歌词没取到：%1",
+  "Next line": "下一句",
+  "Previous song": "上一首",
+  "Next song": "下一首",
+  "%1 of %2 songs": "第 %1 首 / 共 %2 首",
   "This link holds no lyrics.": "这个链接里没有歌词。",
   "From a link": "来自链接"
 }
