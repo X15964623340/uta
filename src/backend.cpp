@@ -100,6 +100,40 @@ QString withoutAlias(QString title) {
     return title.trimmed();
 }
 
+// Some pages — a label, an archive, an artist's own site — publish the file
+// themselves. If so, that address is a legitimate direct link and is used.
+QUrl audioUrlInPage(const QString &html, const QUrl &base) {
+    static const QRegularExpression kOg(
+        R"(<meta[^>]+(?:property|name)=["']og:audio(:url)?["'][^>]+content=["']([^"']+)["'])",
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression kOgReversed(
+        R"(<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']og:audio(:url)?["'])",
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression kTag(R"(<(?:audio|source)[^>]+src=["']([^"']+)["'])",
+                                         QRegularExpression::CaseInsensitiveOption);
+
+    QString found;
+    for (const auto *re : {&kOg, &kOgReversed}) {
+        const auto match = re->match(html);
+        if (match.hasMatch()) {
+            found = decodeEntities(match.captured(2)).trimmed();
+            break;
+        }
+    }
+    if (found.isEmpty()) {
+        const auto match = kTag.match(html);
+        if (match.hasMatch())
+            found = decodeEntities(match.captured(1)).trimmed();
+    }
+    if (found.isEmpty())
+        return {};
+
+    const QUrl url = base.resolved(QUrl(found));
+    if (!url.isValid() || (url.scheme() != "http" && url.scheme() != "https"))
+        return {};
+    return url;
+}
+
 QString plain(const QString &text) {
     QString out = text.toLower();
     out.remove(QRegularExpression(R"([\s\p{P}\p{S}])"));
@@ -486,12 +520,12 @@ void Backend::probeUrl(const QUrl &url) {
     });
 }
 
-void Backend::addAudioLink(const QUrl &url) {
+void Backend::addAudioLink(const QUrl &url, const QString &title, const QString &artist) {
     Track track;
     track.remoteAudio = url;
     track.remoteLyrics = lyricsUrlFor(url);
-    track.title = QFileInfo(url.fileName()).completeBaseName();
-    track.artist = tr("From a link");
+    track.title = title.isEmpty() ? QFileInfo(url.fileName()).completeBaseName() : title;
+    track.artist = artist.isEmpty() ? tr("From a link") : artist;
 
     for (int i = 0; i < m_links.size(); ++i) {
         if (keyOf(m_links.at(i)) == keyOf(track)) {
@@ -566,6 +600,14 @@ void Backend::fetchPage(const QUrl &url) {
         const QString html = QString::fromUtf8(reply->readAll().left(300000));
         const QString raw = pageTitleOf(html);
         const PageName name = pageNameOf(raw);
+
+        // The page may hand out the file itself; take it and play, since that
+        // is a plain address the owner published, not something pried loose.
+        if (const QUrl audio = audioUrlInPage(html, url); audio.isValid()) {
+            addAudioLink(audio, name.title, name.artist);
+            return;
+        }
+
         if (name.title.isEmpty()) {
             setNotice(tr("That link did not name a song."));
             return;

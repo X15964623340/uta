@@ -124,7 +124,7 @@ private:
     int localMatch(const QString &pageTitle) const;
     void probeUrl(const QUrl &url);
     void openByKey(const QString &key);
-    void addAudioLink(const QUrl &url);
+    void addAudioLink(const QUrl &url, const QString &title = {}, const QString &artist = {});
     const Track &current() const;
 
     QList<Track> m_songs;
