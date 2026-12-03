@@ -1,33 +1,35 @@
 import QtQuick
 
-// One lyric line: the Japanese text with readings stacked above the kanji
-// (ruby), its meaning underneath when it is the line being sung, and a coral
-// marker for that line. The lyrics column owns the width; this item only
-// measures itself, so lines of different lengths and wrapped lines all sit
-// correctly.
+// One lyric line in the KTV view: the Japanese text with readings stacked above
+// the kanji, a coral marker when it is the line being sung, and its meaning
+// underneath. Size and emphasis are properties, so the same component draws the
+// line being sung and the one after it.
 Item {
     id: root
 
     property var line: ({})
-    property int number: 0
-    property bool current: false
-    property bool past: false
+    property int number: -1
+    property int textSize: 34
+    property bool highlighted: false
+    property bool marker: false
+    property bool showGloss: false
 
     readonly property var runs: line && line.runs ? line.runs : []
     readonly property string gloss: line && line.gloss ? line.gloss : ""
+    readonly property int readingSize: Math.max(10, Math.round(textSize * 0.4))
 
     width: parent ? parent.width : 0
-    implicitHeight: body.height + (glossText.visible ? glossText.height + 8 : 0)
+    implicitHeight: body.height + (glossText.visible ? glossText.height + 10 : 0)
 
     Rectangle {
-        id: marker
+        id: markerBar
         x: 0
-        y: 7
+        y: 4
         width: 3
-        height: Math.max(0, body.height - 14)
+        height: Math.max(0, body.height - 8)
         color: theme.accent
-        opacity: root.current ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+        opacity: root.marker && root.highlighted ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 200 } }
     }
 
     Flow {
@@ -47,10 +49,10 @@ Item {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: modelData.reading && modelData.reading.length > 0 ? modelData.reading : "\u3000"
                     font.family: theme.sans
-                    font.pixelSize: 12
+                    font.pixelSize: root.readingSize
                     color: theme.accent
-                    opacity: root.current ? 0.95 : 0.4
-                    Behavior on opacity { NumberAnimation { duration: 220 } }
+                    opacity: root.highlighted ? 0.95 : 0.35
+                    Behavior on opacity { NumberAnimation { duration: 200 } }
                 }
 
                 Text {
@@ -58,10 +60,10 @@ Item {
                     anchors.top: readingText.bottom
                     text: modelData.text
                     font.family: theme.serif
-                    font.pixelSize: 29
+                    font.pixelSize: root.textSize
                     color: theme.ink
-                    opacity: root.current ? 1 : root.past ? 0.34 : 0.68
-                    Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                    opacity: root.highlighted ? 1 : 0.44
+                    Behavior on opacity { NumberAnimation { duration: 200 } }
                 }
             }
         }
@@ -69,9 +71,9 @@ Item {
 
     Text {
         id: glossText
-        visible: root.current && root.gloss.length > 0
+        visible: root.showGloss && root.highlighted && root.gloss.length > 0
         x: 26
-        y: body.height + 6
+        y: body.height + 8
         width: Math.max(0, root.width - 26)
         text: root.gloss
         color: theme.muted
@@ -84,8 +86,6 @@ Item {
     MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
-        onClicked: backend.goToLine(root.number, true)
-        // Lines scroll with the wheel like the rest of the lyrics do.
-        onWheel: (wheel) => { wheel.accepted = false }
+        onClicked: if (root.number >= 0) backend.goToLine(root.number, true)
     }
 }

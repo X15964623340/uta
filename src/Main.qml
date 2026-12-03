@@ -208,22 +208,6 @@ ApplicationWindow {
             width: parent.width - rail.width - 1
             height: parent.height
 
-            function follow() {
-                // Before the first layout pass the viewport has no height yet,
-                // and scrolling then lands at the bottom of the song.
-                if (flick.height < 80)
-                    return
-                var index = backend.currentLine
-                var lines = lyricsColumn.children
-                if (index < 0 || index >= lines.length)
-                    return
-                var item = lines[index]
-                var target = lyricsColumn.y + item.y + item.height * 0.42 - flick.height * 0.4
-                target = Math.max(0, Math.min(target, Math.max(0, flick.contentHeight - flick.height)))
-                followAnimation.to = target
-                followAnimation.start()
-            }
-
             // A page, not a wall: the lyrics keep a readable measure and sit
             // in the middle of a wide, tiled window.
             readonly property int measure: Math.min(width - 96, 820)
@@ -295,76 +279,66 @@ ApplicationWindow {
                 }
             }
 
-            Flickable {
-                id: flick
+            // KTV view: the line being sung, large, and the one after it,
+            // waiting. Two lines only — a page never holds more than you can
+            // sing at once.
+            Item {
+                id: verse
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: header.bottom
                 anchors.bottom: footer.top
                 clip: true
-                contentWidth: width
-                contentHeight: lyricsHolder.height
-                boundsBehavior: Flickable.StopAtBounds
 
-                NumberAnimation {
-                    id: followAnimation
-                    target: flick
-                    property: "contentY"
-                    duration: 420
-                    easing.type: Easing.OutCubic
-                }
+                Column {
+                    id: ktv
+                    width: stage.measure
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenterOffset: -16 + shift
+                    spacing: 26
 
-                Item {
-                    id: lyricsHolder
-                    width: flick.width
-                    height: lyricsColumn.height + 120
+                    property real shift: 0
 
-                    Column {
-                        id: lyricsColumn
-                        x: (flick.width - width) / 2
-                        y: 40
-                        width: stage.measure
-                        spacing: 12
+                    LyricLineItem {
+                        width: ktv.width
+                        number: backend.currentLine
+                        textSize: 40
+                        highlighted: true
+                        marker: true
+                        showGloss: true
+                        line: backend.lines[backend.currentLine] || ({})
+                    }
 
-                        Repeater {
-                            model: backend.lines
-
-                            delegate: LyricLineItem {
-                                width: lyricsColumn.width
-                                number: index
-                                line: modelData
-                                current: index === backend.currentLine
-                                past: index < backend.currentLine
-                            }
-                        }
+                    LyricLineItem {
+                        width: ktv.width
+                        number: backend.currentLine + 1
+                        textSize: 26
+                        visible: backend.currentLine + 1 < backend.lines.length
+                        line: backend.lines[backend.currentLine + 1] || ({})
                     }
                 }
 
-                onHeightChanged: stage.follow()
-            }
-
-            // The lyrics fade out at both ends instead of being sliced off at
-            // the viewport's edge.
-            Rectangle {
-                anchors.left: flick.left
-                anchors.right: flick.right
-                anchors.top: flick.top
-                height: 34
-                enabled: false
-                gradient: Gradient {
-                    GradientStop { position: 0.0; color: theme.canvas }
-                    GradientStop { position: 1.0; color: "transparent" }
-                }
-            }
-            Rectangle {
-                anchors.left: flick.left
-                anchors.right: flick.right
-                anchors.bottom: flick.bottom
-                height: 46
-                enabled: false
-                gradient: Gradient {
-                    GradientStop { position: 0.0; color: "transparent" }
-                    GradientStop { position: 1.0; color: theme.canvas }
+                // Each line change lifts the pair a little, the way a karaoke
+                // screen moves on.
+                ParallelAnimation {
+                    id: reveal
+                    NumberAnimation {
+                        target: ktv
+                        property: "opacity"
+                        from: 0.5
+                        to: 1
+                        duration: 240
+                        easing.type: Easing.OutCubic
+                    }
+                    NumberAnimation {
+                        target: ktv
+                        property: "shift"
+                        from: 16
+                        to: 0
+                        duration: 320
+                        easing.type: Easing.OutCubic
+                    }
                 }
             }
 
@@ -681,8 +655,7 @@ ApplicationWindow {
 
     Connections {
         target: backend
-        function onCurrentLineChanged() { stage.follow() }
-        function onLinesChanged() { Qt.callLater(stage.follow) }
-        function onSongChanged() { flick.contentY = 0; Qt.callLater(stage.follow) }
+        function onCurrentLineChanged() { reveal.restart() }
+        function onLinesChanged() { reveal.restart() }
     }
 }

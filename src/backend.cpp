@@ -5,8 +5,6 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
@@ -38,14 +36,6 @@ QString readText(const QString &path) {
     if (!file.open(QIODevice::ReadOnly))
         return {};
     return QString::fromUtf8(file.readAll());
-}
-
-QVariantMap readJson(const QString &path) {
-    const QJsonObject object = QJsonDocument::fromJson(readText(path).toUtf8()).object();
-    QVariantMap map;
-    for (auto it = object.begin(); it != object.end(); ++it)
-        map.insert(it.key(), it.value().toObject().toVariantMap());
-    return map;
 }
 
 } // namespace
@@ -84,6 +74,10 @@ Backend::Backend(const QString &libraryPath, const QString &statePath, QObject *
     m_rescan.setInterval(350);
     connect(&m_rescan, &QTimer::timeout, this, [this] { scan(); });
 
+    m_audioCache = statePath.isEmpty()
+                       ? QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/uta/audio"
+                       : statePath + "/audio";
+
     m_folder = libraryPath.isEmpty()
                    ? QStandardPaths::writableLocation(QStandardPaths::MusicLocation)
                    : libraryPath;
@@ -105,7 +99,8 @@ const Track &Backend::current() const {
 void Backend::scan(const QString &select) {
     const QString keep = select.isEmpty() && m_index >= 0 ? m_songs.at(m_index).lyricsPath : select;
 
-    m_songs.clear();
+    // The folder's songs come after the built-in ones, sorted by title.
+    QList<Track> files;
     QStringList paths;
     if (QFileInfo(m_folder).isDir())
         collectLyrics(m_folder, 0, &paths);
@@ -128,49 +123,47 @@ void Backend::scan(const QString &select) {
                 break;
             }
         }
-        m_songs.append(track);
+        files.append(track);
     }
-
-    std::sort(m_songs.begin(), m_songs.end(), [](const Track &a, const Track &b) {
+    std::sort(files.begin(), files.end(), [](const Track &a, const Track &b) {
         return a.title.localeAwareCompare(b.title) < 0;
     });
+
+    m_songs.clear();
+    for (const auto &song : Songs::all()) {
+        Track track;
+        track.builtinId = song.id;
+        track.title = song.title;
+        track.artist = song.artist;
+        m_songs.append(track);
+    }
+    for (const auto &track : files)
+        m_songs.append(track);
 
     m_tracks.clear();
     for (const auto &song : m_songs) {
         m_tracks.append(QVariantMap{{"title", song.title},
                                     {"artist", song.artist},
-                                    {"hasAudio", song.hasAudio()}});
+                                    {"hasAudio", song.hasAudio()},
+                                    {"builtin", song.builtin()}});
     }
     emit tracksChanged();
 
-    if (m_songs.isEmpty()) {
-        const QString demoText = readText(":/demo/demo.lrc");
-        QString title, artist;
-        Lyrics::parse(demoText, &title, &artist);
-        Track demo;
-        demo.lyricsPath = ":/demo/demo.lrc";
-        demo.title = title.isEmpty() ? "uta" : title;
-        demo.artist = artist;
-        demo.demo = true;
-        m_songs.append(demo);
-        m_tracks.append(QVariantMap{{"title", demo.title},
-                                    {"artist", demo.artist},
-                                    {"hasAudio", false}});
-        emit tracksChanged();
-    }
-
     int index = 0;
-    for (int i = 0; i < m_songs.size(); ++i)
-        if (m_songs.at(i).lyricsPath == keep) {
+    for (int i = 0; i < m_songs.size(); ++i) {
+        const Track &song = m_songs.at(i);
+        const QString identity = song.builtin() ? song.builtinId : song.lyricsPath;
+        if (identity == keep && !keep.isEmpty()) {
             index = i;
             break;
         }
+    }
 
     m_index = index;
     load(index);
 
-    // A folder that gains or loses a file rescans itself; a theme switch or a
-    // new track dropped in should not need a restart.
+    // A folder that gains or loses a file rescans itself; a new track dropped
+    // in should not need a restart.
     if (!m_watcher) {
         m_watcher = new QFileSystemWatcher(this);
         connect(m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_rescan.start(); });
@@ -193,29 +186,53 @@ void Backend::load(int index) {
     m_pendingPosition = -1;
     m_duration = 0;
     m_currentLine = 0;
+    m_annotations.clear();
+    m_lyrics.clear();
 
     const Track &song = m_songs.at(index);
     m_index = index;
-    m_title = song.title;
-    m_artist = song.artist;
 
-    QString title, artist;
-    m_lyrics = Lyrics::parse(readText(song.lyricsPath), &title, &artist);
-    if (!title.isEmpty())
-        m_title = title;
-    if (!artist.isEmpty())
-        m_artist = artist;
+    QString identity;
+    if (song.builtin()) {
+        // The built-in song carries its own timing: the same schedule draws the
+        // lyrics and renders the backing track, so they cannot drift apart.
+        const auto built = Songs::load(song.builtinId);
+        m_title = built.title;
+        m_artist = built.artist;
+        const auto schedule = Synth::schedule(built);
+        const auto times = Synth::millisecondTimes(schedule);
+        for (int i = 0; i < built.texts.size(); ++i) {
+            m_lyrics.append(LyricLine{times.value(i), built.texts.at(i)});
+            const QString gloss = built.glosses.value(i);
+            if (!gloss.isEmpty())
+                m_annotations.insert(QString::number(i), QVariantMap{{"text", QString()}, {"gloss", gloss}});
+        }
+        setNotice("");
+        const QString wav = Synth::ensureWav(built, m_audioCache);
+        if (wav.isEmpty())
+            setNotice(tr("The backing track for this song could not be written to the cache."));
+        else
+            m_player.setSource(QUrl::fromLocalFile(wav));
+        identity = "builtin:" + song.builtinId;
+    } else {
+        m_title = song.title;
+        m_artist = song.artist;
+        QString title, artist;
+        m_lyrics = Lyrics::parse(readText(song.lyricsPath), &title, &artist);
+        if (!title.isEmpty())
+            m_title = title;
+        if (!artist.isEmpty())
+            m_artist = artist;
+        setNotice("");
+        if (song.hasAudio())
+            m_player.setSource(QUrl::fromLocalFile(song.audioPath));
+        identity = song.lyricsPath;
+    }
 
-    // The demo brings its own readings so the first run shows what the app is
-    // for; anything the user saves over it wins.
-    m_annotations = song.demo ? readJson(":/demo/annotations.json") : QVariantMap();
-    const auto saved = m_store.forSong(song.lyricsPath);
+    // Whatever the user has annotated for this song wins over the defaults.
+    const auto saved = m_store.forSong(identity);
     for (auto it = saved.begin(); it != saved.end(); ++it)
         m_annotations.insert(it.key(), it.value());
-
-    setNotice("");
-    if (song.hasAudio())
-        m_player.setSource(QUrl::fromLocalFile(song.audioPath));
 
     rebuild();
     emit songChanged();

@@ -9,21 +9,23 @@
 
 #include "annotations.h"
 #include "lyrics.h"
+#include "song.h"
 
 class QAudioOutput;
 class QFileSystemWatcher;
 class QTimer;
 
-// One song in the library: the lyrics it reads, and the audio it plays when
-// there is a file beside them.
+// One song in the library: a built-in one rendered from code, or the lyrics
+// and audio file a folder held.
 struct Track {
     QString title;
     QString artist;
     QString lyricsPath;
     QString audioPath;
-    bool demo = false;
+    QString builtinId;
 
-    bool hasAudio() const { return !audioPath.isEmpty(); }
+    bool builtin() const { return !builtinId.isEmpty(); }
+    bool hasAudio() const { return !audioPath.isEmpty() || builtin(); }
 };
 
 // The app's one job: keep a song's lyrics in step with its music, one line at a
@@ -101,6 +103,7 @@ private:
     QVariantList m_tracks;
     int m_index = -1;
     QString m_title, m_artist, m_folder, m_notice;
+    QString m_audioCache;
     QList<LyricLine> m_lyrics;
     QVariantList m_lines;
     Annotations m_store;

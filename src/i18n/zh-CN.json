@@ -25,5 +25,6 @@
   "The audio did not play: %1": "音频没能播放：%1",
   "Nothing at %1": "%1 不存在",
   "No .lrc file beside %1": "%1 旁边没有 .lrc 文件",
-  "The reading for that line could not be saved.": "这一句的读音没能保存"
+  "The reading for that line could not be saved.": "这一句的读音没能保存",
+  "The backing track for this song could not be written to the cache.": "这首歌的伴奏没能写进缓存"
 }

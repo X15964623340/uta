@@ -4,7 +4,8 @@
         <file alias="LyricLineItem.qml">LyricLineItem.qml</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/zh-CN.json">i18n/zh-CN.json</file>
-        <file alias="demo/demo.lrc">demo/demo.lrc</file>
-        <file alias="demo/annotations.json">demo/annotations.json</file>
+        <file alias="songs/hajimete.json">songs/hajimete.json</file>
+        <file alias="songs/yoruno.json">songs/yoruno.json</file>
+        <file alias="songs/amenoato.json">songs/amenoato.json</file>
     </qresource>
 </RCC>
