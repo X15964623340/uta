@@ -7,7 +7,7 @@
   "Play": "播放",
   "Pause": "暂停",
   "Repeat line": "循环这句",
-  "Space · ← → line · L repeat · E reading · ? keys": "空格 · ← → 逐句 · L 循环 · E 注音 · ? 快捷键",
+  "Space · ← → line · L repeat · E reading · Ctrl L link · ? keys": "空格 · ← → 逐句 · L 循环 · E 注音 · Ctrl+L 链接 · ? 快捷键",
   "Keys": "快捷键",
   "? or Esc closes this": "? 或 Esc 关闭",
   "Reading for line %1": "第 %1 句的读音",
@@ -26,5 +26,16 @@
   "Nothing at %1": "%1 不存在",
   "No .lrc file beside %1": "%1 旁边没有 .lrc 文件",
   "The reading for that line could not be saved.": "这一句的读音没能保存",
-  "The backing track for this song could not be written to the cache.": "这首歌的伴奏没能写进缓存"
+  "The backing track for this song could not be written to the cache.": "这首歌的伴奏没能写进缓存",
+  "Open an audio or .lrc link.": "打开音频或 .lrc 链接",
+  "Open a link": "打开链接",
+  "A direct audio file, or its .lrc. A .lrc beside the audio is picked up on its own.": "直链音频，或它的 .lrc；音频旁边同名的 .lrc 会自动取来。",
+  "https://example.com/song.mp3": "https://example.com/song.mp3",
+  "Open": "打开",
+  "That is not a web address.": "这不是一个网址。",
+  "Fetching the lyrics…": "正在取歌词…",
+  "This link brought only audio — press E to write the words yourself.": "这个链接只有音频，按 E 自己写词。",
+  "The lyrics did not arrive: %1": "歌词没取到：%1",
+  "This link holds no lyrics.": "这个链接里没有歌词。",
+  "From a link": "来自链接"
 }

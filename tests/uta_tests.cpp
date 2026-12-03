@@ -216,6 +216,38 @@ private slots:
         QCOMPARE(backend.currentLine(), 2);
     }
 
+    void linksPairWithTheirSiblingLyrics()
+    {
+        const QUrl media("https://example.com/music/night%20song.mp3?token=1");
+        const QUrl lrc = Backend::lyricsUrlFor(media);
+        QCOMPARE(lrc.path(), QString("/music/night song.lrc"));
+        QVERIFY(!lrc.hasQuery());
+        QCOMPARE(Backend::lyricsUrlFor(QUrl("https://example.com/a/lrc.mp3")).toString(),
+                 QString("https://example.com/a/lrc.lrc"));
+        QVERIFY(Backend::isLyricsUrl(QUrl("https://example.com/x.LRC")));
+        QVERIFY(Backend::isLyricsUrl(QUrl("https://example.com/x.lrc?raw=1")));
+        QVERIFY(!Backend::isLyricsUrl(QUrl("https://example.com/x.mp3")));
+        QVERIFY(!Backend::lyricsUrlFor(QUrl("https://example.com/")).isValid());
+    }
+
+    void linksOpenAsSongs()
+    {
+        QTemporaryDir library, state;
+        Backend backend(library.path(), state.path());
+        QVERIFY(!backend.openUrl("not a link"));
+        QVERIFY(!backend.notice().isEmpty());
+        QVERIFY(!backend.openUrl("ftp://example.com/a.mp3"));
+
+        // A closed port: the lyric fetch fails at once, but the song still opens.
+        QVERIFY(backend.openUrl("http://127.0.0.1:9/song.mp3"));
+        const auto tracks = backend.tracks();
+        QCOMPARE(int(tracks.size()), int(Songs::all().size()) + 1);
+        const auto last = tracks.last().toMap();
+        QCOMPARE(last.value("title").toString(), QString("song"));
+        QVERIFY(last.value("hasAudio").toBool());
+        QCOMPARE(backend.title(), QString("song"));
+    }
+
     void themeKeepsCornersSharpWithoutHyprland()
     {
         // A hyprctl that cannot run leaves the corners sharp, like Omarchy's

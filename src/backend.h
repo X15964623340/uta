@@ -2,7 +2,10 @@
 
 #include <QList>
 #include <QMediaPlayer>
+#include <QPointer>
+#include <QNetworkAccessManager>
 #include <QObject>
+#include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QTimer>
@@ -12,20 +15,24 @@
 #include "song.h"
 
 class QAudioOutput;
+class QNetworkReply;
 class QFileSystemWatcher;
 class QTimer;
 
-// One song in the library: a built-in one rendered from code, or the lyrics
-// and audio file a folder held.
+// One song in the library: a built-in one rendered from code, the lyrics and
+// audio a folder held, or a pair of links played straight off the web.
 struct Track {
     QString title;
     QString artist;
     QString lyricsPath;
     QString audioPath;
     QString builtinId;
+    QUrl remoteAudio;
+    QUrl remoteLyrics;
 
     bool builtin() const { return !builtinId.isEmpty(); }
-    bool hasAudio() const { return !audioPath.isEmpty() || builtin(); }
+    bool remote() const { return remoteAudio.isValid() || remoteLyrics.isValid(); }
+    bool hasAudio() const { return !audioPath.isEmpty() || builtin() || remoteAudio.isValid(); }
 };
 
 // The app's one job: keep a song's lyrics in step with its music, one line at a
@@ -79,6 +86,12 @@ public slots:
     Q_INVOKABLE QString lineText(int index) const;
     Q_INVOKABLE QString lineGloss(int index) const;
 
+    // A web address for the audio, or for a .lrc, opens as one more song. When
+    // the audio comes from a link, the lyrics are looked for beside it.
+    Q_INVOKABLE bool openUrl(const QString &text);
+    static QUrl lyricsUrlFor(const QUrl &media);
+    static bool isLyricsUrl(const QUrl &url);
+
 signals:
     void tracksChanged();
     void songChanged();
@@ -97,6 +110,7 @@ private:
     void rebuild();
     void tick();
     void setNotice(const QString &notice);
+    void fetchLyrics(const QUrl &url, const QString &identity);
     const Track &current() const;
 
     QList<Track> m_songs;
@@ -114,6 +128,10 @@ private:
     // otherwise the player drops it on play.
     qint64 m_pendingPosition = -1;
     int m_currentLine = -1;
+    QString m_lyricsIdentity;
+    QList<Track> m_links;
+    QNetworkAccessManager m_net;
+    QPointer<QNetworkReply> m_reply;
 
     QMediaPlayer m_player;
     QAudioOutput *m_audio = nullptr;

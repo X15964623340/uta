@@ -22,6 +22,7 @@ ApplicationWindow {
         { key: "↑ ↓", text: qsTr("Previous or next song.") },
         { key: "L", text: qsTr("Repeat the current line.") },
         { key: "E", text: qsTr("Write the reading for this line.") },
+        { key: "Ctrl L", text: qsTr("Open an audio or .lrc link.") },
         { key: "?", text: qsTr("This list.") },
         { key: "Q", text: qsTr("Quit.") }
     ]
@@ -41,6 +42,16 @@ ApplicationWindow {
 
     function closeSheet() { sheet = "" }
 
+    function openLink() {
+        linkField.text = ""
+        sheet = "link"
+    }
+
+    function submitLink() {
+        if (backend.openUrl(linkField.text))
+            closeSheet()
+    }
+
     Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.playPause() }
     Shortcut { sequence: "Left"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.stepLine(-1) }
     Shortcut { sequence: "Right"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.stepLine(1) }
@@ -48,10 +59,16 @@ ApplicationWindow {
     Shortcut { sequence: "Down"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.loadSong(backend.index + 1) }
     Shortcut { sequence: "L"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.toggleLoop() }
     Shortcut { sequence: "E"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: win.openEditor() }
+    Shortcut { sequence: "Ctrl+L"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: win.openLink() }
     Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: win.sheet = "help" }
     Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: Qt.quit() }
 
-    onSheetChanged: if (sheet === "edit") Qt.callLater(function() { editTextArea.forceActiveFocus() })
+    onSheetChanged: {
+        if (sheet === "edit")
+            Qt.callLater(function() { editTextArea.forceActiveFocus() })
+        if (sheet === "link")
+            Qt.callLater(function() { linkField.forceActiveFocus() })
+    }
 
     Row {
         anchors.fill: parent
@@ -422,7 +439,7 @@ ApplicationWindow {
                     y: 62
                     width: stage.measure
                     elide: Text.ElideRight
-                    text: qsTr("Space · ← → line · L repeat · E reading · ? keys")
+                    text: qsTr("Space · ← → line · L repeat · E reading · Ctrl L link · ? keys")
                     font.family: theme.mono
                     font.pixelSize: 10
                     color: theme.faint
@@ -622,6 +639,126 @@ ApplicationWindow {
                                 backend.commitLine(win.editing, editTextArea.text, glossArea.text)
                                 win.closeSheet()
                             }
+                        }
+                    }
+                    Text {
+                        text: qsTr("Cancel")
+                        font.family: theme.sans
+                        font.pixelSize: 13
+                        color: theme.muted
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -8
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: win.closeSheet()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // One link: an audio file, or the .lrc that goes with it.
+    Item {
+        id: linkLayer
+        anchors.fill: parent
+        z: 12
+        visible: win.sheet === "link"
+        focus: visible
+
+        Keys.onEscapePressed: win.closeSheet()
+
+        Rectangle {
+            anchors.fill: parent
+            color: theme.ink
+            opacity: 0.06
+            MouseArea { anchors.fill: parent; onClicked: win.closeSheet() }
+        }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: 620
+            height: linkColumn.height + 52
+            color: theme.surface
+            border.width: 1
+            border.color: theme.hairline
+            radius: theme.radius
+
+            MouseArea { anchors.fill: parent }
+
+            Column {
+                id: linkColumn
+                x: 32
+                y: 26
+                width: parent.width - 64
+                spacing: 14
+
+                Text {
+                    text: qsTr("Open a link")
+                    font.family: theme.serif
+                    font.pixelSize: 19
+                    color: theme.ink
+                }
+
+                Text {
+                    width: parent.width
+                    text: qsTr("A direct audio file, or its .lrc. A .lrc beside the audio is picked up on its own.")
+                    font.family: theme.sans
+                    font.pixelSize: 11
+                    color: theme.muted
+                    wrapMode: Text.Wrap
+                    lineHeight: 1.25
+                }
+
+                TextField {
+                    id: linkField
+                    width: parent.width
+                    height: 46
+                    color: theme.ink
+                    placeholderText: qsTr("https://example.com/song.mp3")
+                    placeholderTextColor: theme.faint
+                    font.family: theme.mono
+                    font.pixelSize: 12
+                    leftPadding: 13
+                    rightPadding: 13
+                    selectByMouse: true
+                    background: Rectangle {
+                        color: theme.canvas
+                        border.width: 1
+                        border.color: linkField.activeFocus ? theme.accent : theme.hairline
+                        radius: theme.radius
+                        opacity: linkField.activeFocus ? 0.85 : 1
+                    }
+                    onAccepted: win.submitLink()
+                }
+
+                Text {
+                    width: parent.width
+                    visible: backend.notice.length > 0
+                    text: backend.notice
+                    font.family: theme.sans
+                    font.pixelSize: 11
+                    color: theme.accent
+                    wrapMode: Text.Wrap
+                    lineHeight: 1.25
+                }
+
+                Row {
+                    width: parent.width
+                    spacing: 28
+
+                    Text {
+                        text: qsTr("Open")
+                        font.family: theme.sans
+                        font.pixelSize: 13
+                        color: theme.accent
+                        opacity: openHover.hovered ? 1 : 0.9
+                        HoverHandler { id: openHover }
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -8
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: win.submitLink()
                         }
                     }
                     Text {

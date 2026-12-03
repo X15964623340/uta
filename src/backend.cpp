@@ -5,6 +5,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
@@ -36,6 +38,14 @@ QString readText(const QString &path) {
     if (!file.open(QIODevice::ReadOnly))
         return {};
     return QString::fromUtf8(file.readAll());
+}
+
+QString keyOf(const Track &track) {
+    if (track.builtin())
+        return "builtin:" + track.builtinId;
+    if (track.remote())
+        return "link:" + (track.remoteLyrics.isValid() ? track.remoteLyrics : track.remoteAudio).toString();
+    return track.lyricsPath;
 }
 
 } // namespace
@@ -97,7 +107,7 @@ const Track &Backend::current() const {
 }
 
 void Backend::scan(const QString &select) {
-    const QString keep = select.isEmpty() && m_index >= 0 ? m_songs.at(m_index).lyricsPath : select;
+    const QString keep = select.isEmpty() && m_index >= 0 ? keyOf(m_songs.at(m_index)) : select;
 
     // The folder's songs come after the built-in ones, sorted by title.
     QList<Track> files;
@@ -139,6 +149,8 @@ void Backend::scan(const QString &select) {
     }
     for (const auto &track : files)
         m_songs.append(track);
+    for (const auto &track : m_links)
+        m_songs.append(track);
 
     m_tracks.clear();
     for (const auto &song : m_songs) {
@@ -151,9 +163,7 @@ void Backend::scan(const QString &select) {
 
     int index = 0;
     for (int i = 0; i < m_songs.size(); ++i) {
-        const Track &song = m_songs.at(i);
-        const QString identity = song.builtin() ? song.builtinId : song.lyricsPath;
-        if (identity == keep && !keep.isEmpty()) {
+        if (!keep.isEmpty() && keyOf(m_songs.at(i)) == keep) {
             index = i;
             break;
         }
@@ -213,7 +223,18 @@ void Backend::load(int index) {
             setNotice(tr("The backing track for this song could not be written to the cache."));
         else
             m_player.setSource(QUrl::fromLocalFile(wav));
-        identity = "builtin:" + song.builtinId;
+        identity = keyOf(song);
+    } else if (song.remote()) {
+        m_title = song.title;
+        m_artist = song.artist;
+        setNotice(tr("Fetching the lyrics…"));
+        if (song.remoteAudio.isValid())
+            m_player.setSource(song.remoteAudio);
+        if (song.remoteLyrics.isValid())
+            fetchLyrics(song.remoteLyrics, keyOf(song));
+        else
+            setNotice(tr("This link brought only audio — press E to write the words yourself."));
+        identity = keyOf(song);
     } else {
         m_title = song.title;
         m_artist = song.artist;
@@ -226,8 +247,10 @@ void Backend::load(int index) {
         setNotice("");
         if (song.hasAudio())
             m_player.setSource(QUrl::fromLocalFile(song.audioPath));
-        identity = song.lyricsPath;
+        identity = keyOf(song);
     }
+
+    m_lyricsIdentity = identity;
 
     // Whatever the user has annotated for this song wins over the defaults.
     const auto saved = m_store.forSong(identity);
@@ -240,6 +263,125 @@ void Backend::load(int index) {
     emit currentLineChanged();
     emit positionChanged();
     emit durationChanged();
+}
+
+bool Backend::isLyricsUrl(const QUrl &url) {
+    return url.path().endsWith(".lrc", Qt::CaseInsensitive);
+}
+
+QUrl Backend::lyricsUrlFor(const QUrl &media) {
+    const QString path = media.path();
+    const int slash = path.lastIndexOf('/');
+    if (slash < 0 || path.isEmpty())
+        return {};
+    QString base = path.mid(slash + 1);
+    if (base.isEmpty())
+        return {};
+    const int dot = base.lastIndexOf('.');
+    if (dot > 0)
+        base = base.left(dot);
+    QUrl lrc = media;
+    lrc.setPath(path.left(slash + 1) + base + ".lrc");
+    lrc.setQuery(QString());
+    lrc.setFragment(QString());
+    return lrc;
+}
+
+bool Backend::openUrl(const QString &text) {
+    const QUrl url = QUrl::fromUserInput(text.trimmed());
+    if (!url.isValid() || url.host().isEmpty()
+        || (url.scheme() != "http" && url.scheme() != "https")) {
+        setNotice(tr("That is not a web address."));
+        return false;
+    }
+
+    Track track;
+    const QString name = QFileInfo(url.fileName()).completeBaseName();
+    if (isLyricsUrl(url)) {
+        track.remoteLyrics = url;
+        track.title = name;
+    } else {
+        track.remoteAudio = url;
+        track.remoteLyrics = lyricsUrlFor(url);
+        track.title = name;
+    }
+    track.artist = tr("From a link");
+
+    for (int i = 0; i < m_links.size(); ++i) {
+        if (keyOf(m_links.at(i)) == keyOf(track)) {
+            m_links.removeAt(i);
+            break;
+        }
+    }
+    m_links.append(track);
+    setNotice("");
+
+    // Rebuild the rail, then open the link rather than the first song.
+    scan();
+    for (int i = 0; i < m_songs.size(); ++i) {
+        if (keyOf(m_songs.at(i)) == keyOf(track)) {
+            if (i != m_index)
+                load(i);
+            break;
+        }
+    }
+    return true;
+}
+
+void Backend::fetchLyrics(const QUrl &url, const QString &identity) {
+    if (m_reply) {
+        m_reply->abort();
+        m_reply->deleteLater();
+        m_reply = nullptr;
+    }
+
+    QNetworkRequest request(url);
+    request.setHeader(QNetworkRequest::UserAgentHeader, "uta/0.1");
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::NoLessSafeRedirectPolicy);
+    QPointer<QNetworkReply> reply = m_net.get(request);
+    m_reply = reply;
+
+    // A link that never answers should not leave the window waiting forever.
+    QTimer::singleShot(12000, this, [reply] {
+        if (reply && reply->isRunning())
+            reply->abort();
+    });
+
+    connect(reply, &QNetworkReply::finished, this, [this, reply, identity] {
+        if (!reply)
+            return;
+        reply->deleteLater();
+        if (m_reply == reply)
+            m_reply = nullptr;
+        if (identity != m_lyricsIdentity)
+            return;
+
+        if (reply->error() != QNetworkReply::NoError) {
+            setNotice(tr("The lyrics did not arrive: %1").arg(reply->errorString()));
+            return;
+        }
+        const QByteArray body = reply->readAll();
+        const QString text = QString::fromUtf8(body);
+        QString title, artist;
+        const auto parsed = Lyrics::parse(text, &title, &artist);
+        if (parsed.isEmpty()) {
+            setNotice(tr("This link holds no lyrics."));
+            return;
+        }
+        m_lyrics = parsed;
+        if (!title.isEmpty())
+            m_title = title;
+        if (!artist.isEmpty())
+            m_artist = artist;
+        setNotice("");
+        rebuild();
+        emit songChanged();
+        emit linesChanged();
+        emit currentLineChanged();
+        emit durationChanged();
+        emit positionChanged();
+    });
 }
 
 void Backend::rebuild() {
