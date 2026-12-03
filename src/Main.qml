@@ -43,6 +43,10 @@ ApplicationWindow {
         return Math.max(24, Math.min(ceiling, Math.min(byHeight, byWidth)))
     }
     readonly property int measure: Math.min(wide, widest * lyricSize + Math.round(lyricSize * 0.55) + 24)
+    // Header, lyrics and footer share one left edge, so the page reads as a
+    // single column however wide the window gets.
+    readonly property int axis: Math.round((stageWidth - measure) / 2)
+    readonly property int columnWidth: Math.min(wide, Math.round(stageWidth - axis - 40))
 
     property var helpRows: [
         { key: "Space", text: qsTr("Play or pause. With no audio, the next line.") },
@@ -264,9 +268,9 @@ ApplicationWindow {
 
                 Column {
                     id: headerColumn
-                    x: (parent.width - width) / 2
+                    x: win.axis
                     y: Math.round(30 * win.ui)
-                    width: win.wide
+                    width: win.columnWidth
                     spacing: Math.round(7 * win.ui)
 
                     Text {
@@ -419,7 +423,7 @@ ApplicationWindow {
                 }
 
             Row {
-                    x: (parent.width - win.wide) / 2
+                    x: win.axis
                     y: Math.round(24 * Math.max(0.9, win.ui))
                     spacing: 32
 
@@ -465,9 +469,9 @@ ApplicationWindow {
                 }
 
                 Text {
-                    x: (parent.width - win.wide) / 2
+                    x: win.axis
                     y: Math.round(62 * Math.max(0.9, win.ui))
-                    width: win.wide
+                    width: win.columnWidth
                     elide: Text.ElideRight
                     text: qsTr("Space · ← → line · L repeat · E reading · Ctrl L link · ? keys")
                     font.family: theme.mono
