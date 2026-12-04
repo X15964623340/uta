@@ -46,7 +46,7 @@ bool Stt::available() const {
 }
 
 QString Stt::cacheDirectory() const {
-    return QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/stt";
+    return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/uta/stt";
 }
 
 QString Stt::cacheKey(const QString &audioPath) const {
@@ -61,7 +61,7 @@ QString Stt::cacheKey(const QString &audioPath) const {
 }
 
 QString Stt::temporaryBase() {
-    const QString directory = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/stt";
+    const QString directory = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/uta/stt";
     QDir().mkpath(directory);
     return directory + "/clip-"
            + QUuid::createUuid().toString(QUuid::WithoutBraces);
