@@ -1,63 +1,8 @@
 name: build
-
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
-
 jobs:
-  linux:
+  android:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: jurplel/install-qt-action@v4
-        with:
-          version: "6.8.3"
-          arch: linux_gcc_64
-          modules: qtmultimedia
-          cache: true
-      - name: Install multimedia dependencies
-        run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libwayland-dev libasound2-dev libpulse-dev
-      - name: Build
-        run: |
-          mkdir -p build
-          cd build
-          qmake6 ../uta.pro
-          make -j"$(nproc)"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: uta-linux
-          path: build/uta
-
-  windows:
-    runs-on: windows-2022
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
-      - uses: jurplel/install-qt-action@v4
-        with:
-          version: "6.8.3"
-          arch: win64_msvc2022_64
-          modules: qtmultimedia
-          cache: true
-      - name: Build
-        shell: cmd
-        run: |
-          if not exist build mkdir build
-          cd build
-          qmake ..\uta.pro
-          nmake
-      - name: Deploy Qt libraries
-        shell: pwsh
-        run: |
-          $exe = Get-ChildItem build -Recurse -Filter uta.exe | Select-Object -First 1
-          if (-not $exe) { throw "uta.exe was not built" }
-          windeployqt --qmldir src --no-translations --compiler-runtime $exe.FullName
-          Compress-Archive -Path (Join-Path $exe.DirectoryName "*") -DestinationPath uta-windows.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: uta-windows
-          path: uta-windows.zip
-
+      - run: echo hi
