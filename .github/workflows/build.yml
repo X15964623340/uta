@@ -1,9 +1,31 @@
 name: build
+
 on:
   workflow_dispatch:
+  push:
+    tags: ["v*"]
+
 jobs:
   linux:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: echo hi
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          arch: linux_gcc_64
+          modules: qtmultimedia
+          cache: true
+      - name: Install multimedia dependencies
+        run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libwayland-dev libasound2-dev libpulse-dev
+      - name: Build
+        run: |
+          mkdir -p build
+          cd build
+          qmake6 ../uta.pro
+          make -j"$(nproc)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uta-linux
+          path: build/uta
+
