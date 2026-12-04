@@ -30,3 +30,7 @@ jobs:
           QMAKE="$(command -v qmake6 || command -v qmake)"
           "$QMAKE" ../uta.pro -spec android-clang CONFIG+=release ANDROID_ABIS=arm64-v8a
           make -j"$(nproc)" apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: uta-android
+          path: build-android/android-build/build/outputs/apk/**/*.apk
