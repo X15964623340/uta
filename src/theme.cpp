@@ -58,13 +58,21 @@ bool Theme::systemPrefersDark() {
 Theme::Theme(QObject *parent, const QString &hyprctl, const QString &settingsFile)
     : QObject(parent), m_settingsFile(settingsFile) {
     {
-        QSettings settings = m_settingsFile.isEmpty()
-                                 ? QSettings("uta", "uta")
-                                 : QSettings(m_settingsFile, QSettings::IniFormat);
-        if (settings.contains("appearance/dark"))
-            m_dark = settings.value("appearance/dark").toBool();
-        else
-            m_dark = systemPrefersDark();
+        // QSettings is not copyable, so the two constructors cannot be merged
+        // through a ternary.
+        if (m_settingsFile.isEmpty()) {
+            QSettings settings(QStringLiteral("uta"), QStringLiteral("uta"));
+            if (settings.contains("appearance/dark"))
+                m_dark = settings.value("appearance/dark").toBool();
+            else
+                m_dark = systemPrefersDark();
+        } else {
+            QSettings settings(m_settingsFile, QSettings::IniFormat);
+            if (settings.contains("appearance/dark"))
+                m_dark = settings.value("appearance/dark").toBool();
+            else
+                m_dark = systemPrefersDark();
+        }
         m_settingsLoaded = true;
     }
 
