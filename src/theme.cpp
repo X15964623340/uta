@@ -123,10 +123,13 @@ void Theme::setDark(bool dark) {
 void Theme::persist() {
     if (!m_settingsLoaded)
         return;
-    QSettings settings = m_settingsFile.isEmpty()
-                             ? QSettings("uta", "uta")
-                             : QSettings(m_settingsFile, QSettings::IniFormat);
-    settings.setValue("appearance/dark", m_dark);
+    if (m_settingsFile.isEmpty()) {
+        QSettings settings(QStringLiteral("uta"), QStringLiteral("uta"));
+        settings.setValue("appearance/dark", m_dark);
+    } else {
+        QSettings settings(m_settingsFile, QSettings::IniFormat);
+        settings.setValue("appearance/dark", m_dark);
+    }
 }
 
 void Theme::refreshRounding() {
