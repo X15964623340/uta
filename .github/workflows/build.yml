@@ -16,3 +16,11 @@ jobs:
           sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;26.1.10909125" "platform-tools"
           yes | sdkmanager --licenses >/dev/null
           echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/26.1.10909125" >> "$GITHUB_ENV"
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          target: android
+          arch: android_arm64_v8a
+          modules: qtmultimedia
+          cache: true
+      - run: echo hi
