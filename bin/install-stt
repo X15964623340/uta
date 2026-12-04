@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Install the local Japanese speech model that uta uses for alignment and for
+# hearing a line read back. One whisper.cpp build and one model, about 1 GB.
+# Re-running is safe; --force rebuilds the binary and downloads the model again.
+set -euo pipefail
+
+root="${UTA_WHISPER_ROOT:-$HOME/.local/share/uta/stt}"
+model="$root/models/ggml-large-v3-turbo-q5_0.bin"
+base="$root/models/ggml-base.bin"
+base_url="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin?download=true"
+model_url="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin?download=true"
+work="${XDG_CACHE_HOME:-$HOME/.cache}/uta-stt-build"
+force=false
+[ "${1:-}" = "--force" ] && force=true
+
+for tool in python3 git g++ ffmpeg curl; do
+    if ! command -v "$tool" >/dev/null; then
+        echo "uta: $tool is needed to install the speech model." >&2
+        exit 1
+    fi
+done
+
+mkdir -p "$root/bin" "$root/models" "$work"
+
+if $force || [ ! -x "$root/bin/whisper-cli" ]; then
+    if [ ! -d "$work/whisper-src" ]; then
+        echo "uta: fetching whisper.cpp…"
+        git clone --depth 1 https://github.com/ggml-org/whisper.cpp.git "$work/whisper-src"
+    fi
+    if [ ! -x "$work/cmakevenv/bin/cmake" ]; then
+        echo "uta: installing cmake in a private venv…"
+        python3 -m venv "$work/cmakevenv"
+        "$work/cmakevenv/bin/pip" -q install --upgrade pip
+        PIP_INDEX_URL=https://pypi.org/simple "$work/cmakevenv/bin/pip" -q install 'cmake>=3.28'
+    fi
+
+    echo "uta: building whisper.cpp (one or two minutes)…"
+    cd "$work/whisper-src"
+    "$work/cmakevenv/bin/cmake" -B build \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DGGML_BACKEND_DL=OFF \
+        -DWHISPER_BUILD_TESTS=OFF \
+        -DWHISPER_BUILD_EXAMPLES=ON >/dev/null
+    "$work/cmakevenv/bin/cmake" --build build -j"$(nproc)" >/dev/null
+
+    rm -f "$root/bin"/libwhisper.so* "$root/bin"/libggml*.so*
+    cp -a build/bin/whisper-cli build/bin/libwhisper.so* build/bin/libggml*.so* "$root/bin/"
+fi
+
+if $force || [ ! -f "$model" ] || [ "$(stat -c%s "$model")" -lt 400000000 ]; then
+    echo "uta: downloading the Japanese speech model (about 550 MB)…"
+    curl -fL --retry 3 --progress-bar "$model_url" -o "$model.part"
+    mv "$model.part" "$model"
+fi
+
+if $force || [ ! -f "$base" ] || [ "$(stat -c%s "$base")" -lt 100000000 ]; then
+    echo "uta: downloading the short-clip model (about 140 MB)…"
+    curl -fL --retry 3 --progress-bar "$base_url" -o "$base.part"
+    mv "$base.part" "$base"
+fi
+
+if ! LD_LIBRARY_PATH="$root/bin" "$root/bin/whisper-cli" -h >/dev/null 2>&1; then
+    echo "uta: the speech binary did not start; run uta-install-stt --force." >&2
+    exit 1
+fi
+
+echo "uta: speech model ready in $root ($(du -sh "$root" | cut -f1))"
+echo "uta: press T to align a song, S to read a line back."

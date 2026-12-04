@@ -181,7 +181,8 @@ QString keyOf(const Track &track) {
 
 Backend::Backend(const QString &libraryPath, const QString &statePath, QObject *parent)
     : QObject(parent),
-      m_store(statePath.isEmpty() ? QString() : statePath + "/annotations") {
+      m_store(statePath.isEmpty() ? QString() : statePath + "/annotations"),
+      m_alignments(statePath.isEmpty() ? QString() : statePath + "/alignments") {
     m_audio = new QAudioOutput(this);
     m_player.setAudioOutput(m_audio);
 
@@ -210,6 +211,52 @@ Backend::Backend(const QString &libraryPath, const QString &statePath, QObject *
     connect(&m_voice, &Voice::failed, this, [this](const QString &message) {
         setNotice(message);
         resumeAfterReading();
+    });
+
+    // The alignment runs in the background; the window only shows its progress.
+    connect(&m_stt, &Stt::busyChanged, this, [this] {
+        emit aligningChanged();
+        emit alignProgressChanged();
+    });
+    connect(&m_stt, &Stt::progressChanged, this, &Backend::alignProgressChanged);
+    connect(&m_stt, &Stt::aligned, this, [this](const QString &identity,
+                                               const QVariantList &values,
+                                               const QString &text) {
+        QVector<qint64> times;
+        times.reserve(values.size());
+        for (const auto &value : values)
+            times.append(value.toLongLong());
+        m_sttSong = false;
+        emit aligningChanged();
+        emit alignProgressChanged();
+        m_alignments.save(identity, times);
+        if (identity != m_lyricsIdentity) {
+            setNotice(tr("The other song is aligned and its new timings are saved."));
+            return;
+        }
+        applyAlignment(identity, times);
+        setNotice(tr("Aligned %n line(s) with the local speech model.", "", times.size()));
+    });
+    connect(&m_stt, &Stt::failed, this, [this](const QString &message) {
+        m_sttSong = false;
+        emit aligningChanged();
+        emit alignProgressChanged();
+        setNotice(message);
+    });
+    connect(&m_stt, &Stt::heard, this, [this](const QString &text, int score, int line) {
+        Q_UNUSED(line);
+        setNotice(tr("Heard “%1” — %2% of the line.").arg(text).arg(score));
+    });
+
+    connect(&m_recorder, &Recorder::recordingChanged, this, &Backend::listeningChanged);
+    connect(&m_recorder, &Recorder::recorded, this, [this](const QString &path, qint64 duration) {
+        if (m_lines.isEmpty() || m_currentLine < 0 || m_currentLine >= m_lines.size())
+            return;
+        setNotice(tr("Listening to you…"));
+        m_stt.transcribeClip(path, duration, Voice::spokenText(lineText(m_currentLine)), m_currentLine);
+    });
+    connect(&m_recorder, &Recorder::failed, this, [this](const QString &message) {
+        setNotice(message);
     });
 
     // Polling the player's position is steadier than its own signal, which
@@ -326,6 +373,7 @@ void Backend::load(int index) {
         return;
 
     m_voice.stop();
+    m_recorder.cancel();
     m_resumeAfterReading = false;
     m_player.stop();
     m_player.setSource(QUrl());
@@ -381,6 +429,12 @@ void Backend::load(int index) {
     }
 
     m_lyricsIdentity = identity;
+
+    // Timings the speech model worked out last time win over the file's own
+    // estimate; the .lrc stays as the user wrote it.
+    if (const auto times = m_alignments.forSong(identity, m_lyrics.size()); !times.isEmpty())
+        for (int i = 0; i < m_lyrics.size(); ++i)
+            m_lyrics[i].time = times.at(i);
 
     // Whatever the user has annotated for this song wins over the defaults.
     const auto saved = m_store.forSong(identity);
@@ -771,6 +825,8 @@ void Backend::loadSong(int index) {
 void Backend::playPause() {
     if (m_lyrics.isEmpty())
         return;
+    if (m_recorder.recording())
+        m_recorder.cancel();
     // Space is the user taking over; a reading that is still going should not
     // start the song again when it ends, or talk over it.
     if (m_voice.busy() || m_voice.speaking())
@@ -813,6 +869,75 @@ void Backend::resumeAfterReading() {
     m_resumeAfterReading = false;
     if (current().hasAudio() && !playing())
         m_player.play();
+}
+
+void Backend::alignSong() {
+    if (m_recorder.recording()) {
+        setNotice(tr("Stop the recording first."));
+        return;
+    }
+    if (m_stt.busy()) {
+        setNotice(tr("The speech model is still working."));
+        return;
+    }
+    if (m_lyrics.isEmpty()) {
+        setNotice(tr("Write or load the lyrics first, so there is something to align."));
+        return;
+    }
+    if (!m_stt.available()) {
+        setNotice(tr("The speech model is not installed. Run uta-install-stt."));
+        return;
+    }
+    if (current().audioPath.isEmpty()) {
+        setNotice(tr("Aligning needs a song file on this computer, not a link."));
+        return;
+    }
+
+    // Eight threads transcribing while the song plays makes both stutter.
+    if (playing())
+        m_player.pause();
+    m_sttSong = true;
+    m_sttIdentity = m_lyricsIdentity;
+    setNotice(tr("Listening to the song…"));
+    emit aligningChanged();
+    m_stt.transcribeSong(current().audioPath, m_duration, m_lyrics, m_lyricsIdentity);
+}
+
+void Backend::readAlong() {
+    if (m_recorder.recording()) {
+        m_recorder.stop();
+        return;
+    }
+    if (m_stt.busy()) {
+        setNotice(tr("The speech model is still working."));
+        return;
+    }
+    if (m_lines.isEmpty() || m_currentLine < 0 || m_currentLine >= m_lines.size()) {
+        setNotice(tr("There is no line to read."));
+        return;
+    }
+    if (!m_stt.available()) {
+        setNotice(tr("The speech model is not installed. Run uta-install-stt."));
+        return;
+    }
+
+    // Recording the song playing through the speakers would hear both.
+    if (playing())
+        m_player.pause();
+    m_recorder.start();
+    if (m_recorder.recording())
+        setNotice(tr("Read the line, then press S to stop."));
+}
+
+void Backend::applyAlignment(const QString &identity, const QVector<qint64> &times) {
+    if (identity != m_lyricsIdentity || times.size() != m_lyrics.size())
+        return;
+    for (int i = 0; i < m_lyrics.size(); ++i)
+        m_lyrics[i].time = times.at(i);
+    m_currentLine = std::clamp(m_currentLine, 0, int(m_lyrics.size()) - 1);
+    rebuild();
+    emit linesChanged();
+    emit currentLineChanged();
 }
 
 void Backend::goToLine(int index, bool play) {

@@ -6,10 +6,13 @@ TEMPLATE = app
 
 HEADERS += \
     src/annotate.h \
+    src/alignments.h \
     src/annotations.h \
     src/backend.h \
     src/lyrics.h \
+    src/recorder.h \
     src/song.h \
+    src/stt.h \
     src/theme.h \
     src/translator.h \
     src/voice.h
@@ -17,10 +20,13 @@ HEADERS += \
 SOURCES += \
     src/main.cpp \
     src/annotate.cpp \
+    src/alignments.cpp \
     src/annotations.cpp \
     src/backend.cpp \
     src/lyrics.cpp \
+    src/recorder.cpp \
     src/song.cpp \
+    src/stt.cpp \
     src/theme.cpp \
     src/translator.cpp \
     src/voice.cpp

@@ -5,11 +5,13 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "alignments.h"
 #include "annotate.h"
 #include "annotations.h"
 #include "backend.h"
 #include "lyrics.h"
 #include "song.h"
+#include "stt.h"
 #include "theme.h"
 #include "translator.h"
 #include "voice.h"
@@ -347,7 +349,61 @@ private slots:
         QVERIFY(translator.translate("Main", "Keys").isNull());
     }
 
+    void sttPutsLinesWhereItHeardThem()
+    {
+        const QList<LyricLine> lines{{0, "二人が乗っています"}, {0, "果てしない夢を抱いて"}};
+        QVariantList segments;
+        segments << segment("二人が乗っています", 1000, 5000)
+                 << segment("果てしない夢を抱いて", 6000, 9000);
+
+        const auto times = Stt::alignTimes(lines, segments);
+        QCOMPARE(times.size(), 2);
+        QCOMPARE(times.at(0), qint64(1000));
+        QCOMPARE(times.at(1), qint64(6000));
+    }
+
+    void sttIgnoresCreditsBeforeTheSong()
+    {
+        const QList<LyricLine> lines{{0, "二人が乗っています"}};
+        QVariantList segments;
+        segments << segment("作詞・作曲・編曲 初音ミク", 0, 29000)
+                 << segment("二人が乗っています", 30000, 34000);
+
+        const auto times = Stt::alignTimes(lines, segments);
+        QCOMPARE(times.at(0), qint64(30000));
+    }
+
+    void sttFoldsKanaAndDropsPunctuation()
+    {
+        QCOMPARE(Stt::normalized("カタカナ、漢字。"), QString("かたかな漢字"));
+        QCOMPARE(Stt::normalized("「願い」〜"), QString("願い"));
+    }
+
+    void alignmentsKeepTimingsApartFromTheLyrics()
+    {
+        QTemporaryDir dir;
+        Alignments store(dir.path());
+        QVERIFY(store.save("song.lrc", {1000, 5000, 9000}));
+
+        const auto times = store.forSong("song.lrc", 3);
+        QCOMPARE(times, QVector<qint64>({1000, 5000, 9000}));
+        QVERIFY(store.forSong("song.lrc", 4).isEmpty());
+        QVERIFY(store.forSong("other.lrc", 3).isEmpty());
+    }
+
 private:
+    static QVariantMap token(const QString &text, qint64 from, qint64 to)
+    {
+        return QVariantMap{{"text", text},
+                           {"offsets", QVariantMap{{"from", double(from)}, {"to", double(to)}}}};
+    }
+
+    static QVariantMap segment(const QString &text, qint64 from, qint64 to)
+    {
+        return QVariantMap{{"text", text},
+                           {"tokens", QVariantList{token(text, from, to)}}};
+    }
+
     static void write(const QString &path, const QByteArray &contents)
     {
         QFile file(path);

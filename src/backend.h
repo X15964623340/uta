@@ -11,8 +11,11 @@
 #include <QTimer>
 
 #include "annotate.h"
+#include "alignments.h"
 #include "annotations.h"
 #include "lyrics.h"
+#include "recorder.h"
+#include "stt.h"
 #include "song.h"
 #include "voice.h"
 
@@ -56,6 +59,9 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantList lines READ lines NOTIFY linesChanged)
     Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
     Q_PROPERTY(bool reading READ reading NOTIFY readingChanged)
+    Q_PROPERTY(bool aligning READ aligning NOTIFY aligningChanged)
+    Q_PROPERTY(int alignProgress READ alignProgress NOTIFY alignProgressChanged)
+    Q_PROPERTY(bool listening READ listening NOTIFY listeningChanged)
 
 public:
     explicit Backend(const QString &libraryPath = {}, const QString &statePath = {}, QObject *parent = nullptr);
@@ -76,6 +82,9 @@ public:
     QString notice() const { return m_notice; }
     bool reading() const { return m_voice.busy() || m_voice.speaking(); }
     bool voiceReady() const { return m_voice.available(); }
+    bool aligning() const { return m_sttSong && m_stt.busy(); }
+    int alignProgress() const { return aligning() ? m_stt.progress() : 0; }
+    bool listening() const { return m_recorder.recording(); }
 
     // Called with the command line's argument: a folder to read, or one song.
     void openPath(const QString &path);
@@ -94,6 +103,15 @@ public slots:
     // Read the current line in a local Japanese voice. If the song is playing
     // it pauses first, and picks up where it left off when the line ends.
     Q_INVOKABLE void speakCurrent();
+
+    // Listen to the whole song with the local speech model, then move the
+    // known lines onto the times it heard. The .lrc itself is not touched.
+    Q_INVOKABLE void alignSong();
+    Q_INVOKABLE bool sttReady() const { return m_stt.available(); }
+
+    // Record the current line from the microphone, then ask the speech model
+    // how much of it it could hear. S starts and stops the recording.
+    Q_INVOKABLE void readAlong();
 
     // Readings from the local engine: one line for the editor, or the whole
     // song at once. Lines that already carry {…} are left alone.
@@ -132,6 +150,9 @@ signals:
     void linesChanged();
     void noticeChanged();
     void readingChanged();
+    void aligningChanged();
+    void alignProgressChanged();
+    void listeningChanged();
 
 private:
     void scan(const QString &select = QString());
@@ -147,8 +168,11 @@ private:
     void addAudioLink(const QUrl &url, const QString &title = {}, const QString &artist = {});
     const Track &current() const;
     void resumeAfterReading();
+    void applyAlignment(const QString &identity, const QVector<qint64> &times);
 
     Voice m_voice;
+    Stt m_stt;
+    Recorder m_recorder;
     bool m_resumeAfterReading = false;
 
     QList<Track> m_songs;
@@ -158,6 +182,7 @@ private:
     QList<LyricLine> m_lyrics;
     QVariantList m_lines;
     Annotations m_store;
+    Alignments m_alignments;
     Annotator m_annotator;
     QVariantMap m_annotations;
     bool m_looping = false;
@@ -167,6 +192,8 @@ private:
     qint64 m_pendingPosition = -1;
     int m_currentLine = -1;
     QString m_lyricsIdentity;
+    bool m_sttSong = false;
+    QString m_sttIdentity;
     QList<Track> m_links;
     QNetworkAccessManager m_net;
     QPointer<QNetworkReply> m_reply;

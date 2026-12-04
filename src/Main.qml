@@ -59,6 +59,8 @@ ApplicationWindow {
         { key: "↑ ↓", text: qsTr("Previous or next song.") },
         { key: "L", text: qsTr("Repeat the current line.") },
         { key: "P", text: qsTr("Read the current line aloud.") },
+        { key: "T", text: qsTr("Listen to the song and align its lines.") },
+        { key: "S", text: qsTr("Record this line and hear how it sounds.") },
         { key: "E", text: qsTr("Write the reading for this line.") },
         { key: "Ctrl L", text: qsTr("Open an audio or .lrc link.") },
         { key: "Ctrl V", text: qsTr("Open the link on the clipboard.") },
@@ -103,6 +105,8 @@ ApplicationWindow {
     Shortcut { sequence: "Down"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.loadSong(backend.index + 1) }
     Shortcut { sequence: "L"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.toggleLoop() }
     Shortcut { sequence: "P"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.speakCurrent() }
+    Shortcut { sequence: "T"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.alignSong() }
+    Shortcut { sequence: "S"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.readAlong() }
     Shortcut { sequence: "E"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: win.openEditor() }
     Shortcut { sequence: "Ctrl+L"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: win.openLink() }
     Shortcut { sequence: "Ctrl+V"; context: Qt.ApplicationShortcut; enabled: win.sheet === ""; onActivated: backend.pasteClipboard() }
@@ -567,6 +571,50 @@ ApplicationWindow {
                             onClicked: backend.toggleLoop()
                         }
                     }
+
+                    Text {
+                        visible: backend.listening
+                        text: qsTr("Stop listening")
+                        font.family: theme.sans
+                        font.pixelSize: 13
+                        color: theme.accent
+                        opacity: 1
+
+                        HoverHandler { id: listenHover }
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -8
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: backend.readAlong()
+                        }
+                    }
+
+                    Text {
+                        visible: backend.hasAudio
+                        text: backend.aligning
+                              ? qsTr("Aligning… %1%").arg(backend.alignProgress)
+                              : qsTr("Align lyrics")
+                        font.family: theme.sans
+                        font.pixelSize: 13
+                        color: backend.aligning ? theme.accent : theme.ink
+                        opacity: backend.aligning ? 1 : (alignHover.hovered ? 1 : 0.86)
+
+                        Rectangle {
+                            y: parent.height + 4
+                            width: parent.width
+                            height: 1
+                            color: theme.accent
+                            opacity: alignHover.hovered && !backend.aligning ? 1 : 0
+                        }
+                        HoverHandler { id: alignHover }
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -8
+                            enabled: !backend.aligning
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: backend.alignSong()
+                        }
+                    }
                 }
 
                 Text {
@@ -574,7 +622,7 @@ ApplicationWindow {
                     y: Math.round(62 * Math.max(0.9, win.ui))
                     width: win.columnWidth
                     elide: Text.ElideRight
-                    text: qsTr("Space · ← → line · P read · L repeat · E reading · Ctrl L link · Ctrl V paste · ? keys")
+                    text: qsTr("Space · ← → line · P read · T align · S listen · L repeat · E reading · Ctrl L link · ? keys")
                     font.family: theme.mono
                     font.pixelSize: 10
                     color: theme.faint
